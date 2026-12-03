@@ -12,6 +12,8 @@ Không gian học tập thực chiến theo lộ trình **Rust Zero to Hero** đ
 rust_learning/
 ├── Cargo.toml                  # Cargo Workspace quản lý các dự án theo từng tuần
 ├── SYLLABUS.md                 # Lộ trình Zero to Hero (Python -> API & Data)
+├── python_to_rust_rosetta.html # Sổ tay Web 16 chương (73 chủ đề Python ↔ Rust)
+├── pages/                      # Chi tiết 16 chương cú pháp, OOP, DB, CLI, Deploy & Hero
 ├── rustlings/                  # Bộ ~95 bài tập tương tác chính thức của Rust
 └── week01/
     ├── GUIDE.md                # Lịch học từng ngày trong Tuần 1

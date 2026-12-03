@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chương 15: Bảo mật API, Streaming &amp; S3/Kafka Data | Python ↔ Rust</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="rosetta.css" />
+</head>
+<body data-page="ch15">
+
+  <header class="topbar">
+    <a class="brand" href="../python_to_rust_rosetta.html">
+      <span class="brand-badge">PY → RS</span>
+      <span class="brand-title">Python ↔ Rust Rosetta Manual</span>
+    </a>
+    <div class="topbar-right">
+      <div class="progress-pill">
+        <span id="globalProgressText">0/73 mục</span>
+        <div class="progress-track"><div class="progress-fill" id="globalProgressFill"></div></div>
+      </div>
+      <button class="btn" id="themeToggleBtn" type="button">Sáng / Tối</button>
+    </div>
+  </header>
+
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="sidebar-label">Tìm nhanh toàn sổ tay</div>
+      <div class="sidebar-search-wrap" id="sidebarSearchWrap"></div>
+      <div class="sidebar-label">Lộ trình 16 Chương</div>
+      <ul class="nav-list" id="sidebarNav"></ul>
+      <div id="pageTocWrap">
+        <div class="sidebar-label">Trong trang này</div>
+        <ul class="toc-list" id="pageToc"></ul>
+      </div>
+    </aside>
+
+    <main class="content-area">
+      <header class="chapter-header">
+        <div class="chapter-eyebrow">Chương 15 • Production API &amp; Cloud Data Engineering</div>
+        <h1>Xử lý Lỗi API Tập trung, JWT Auth, Streaming, S3 &amp; Kafka</h1>
+        <p class="chapter-lead">
+          Khi đưa một hệ thống API và Data Pipeline ra môi trường thật, bạn cần chuẩn hóa JSON trả về khi lỗi, xác thực người dùng bằng JWT, bảo vệ server bằng CORS/Rate-Limit, stream kết quả thời gian thực và đọc/ghi trực tiếp lên S3 Data Lake hoặc Kafka.
+        </p>
+      </header>
+
+      <section class="syntax-summary">
+        <div class="summary-bar">
+          <div>Bảng Đối chiếu Các Thành phần Production API &amp; Data Lake</div>
+          <span>Từ FastAPI / Boto3 / Confluent-Kafka sang Rust</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Thành phần</th>
+                <th class="col-py">Bên Python</th>
+                <th class="col-rs">Bên Rust</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Exception Handler toàn cục</strong></td>
+                <td><code class="py-pill">@app.exception_handler(AppError)</code></td>
+                <td><code class="rs-pill">impl IntoResponse for AppError</code></td>
+              </tr>
+              <tr>
+                <td><strong>Auth Dependency (`Depends`)</strong></td>
+                <td><code class="py-pill">user: User = Depends(get_current_user)</code></td>
+                <td><code class="rs-pill">impl FromRequestParts&lt;AppState&gt; for AuthUser</code></td>
+              </tr>
+              <tr>
+                <td><strong>JWT &amp; Băm mật khẩu</strong></td>
+                <td><code class="py-pill">pyjwt</code> + <code class="py-pill">passlib[argon2]</code></td>
+                <td><code class="rs-pill">jsonwebtoken</code> + <code class="rs-pill">argon2</code></td>
+              </tr>
+              <tr>
+                <td><strong>S3 / MinIO / GCS / Azure Blob</strong></td>
+                <td><code class="py-pill">boto3</code> / <code class="py-pill">s3fs</code></td>
+                <td><code class="rs-pill">object_store</code> (chuẩn chính thức của Apache Arrow/Polars!)</td>
+              </tr>
+              <tr>
+                <td><strong>Message Streaming</strong></td>
+                <td><code class="py-pill">confluent-kafka</code> / <code class="py-pill">aiokafka</code></td>
+                <td><code class="rs-pill">rdkafka</code> / <code class="rs-pill">async-nats</code></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Lesson 1 -->
+      <article class="lesson-block" id="axum-apperror-intoresponse">
+        <div class="lesson-top">
+          <div>
+            <h2>15.1 Mẫu Code Vàng của Axum: `AppError` tự chuyển sang HTTP JSON</h2>
+            <p class="lesson-explain">
+              Đây là đoạn code <strong>bắt buộc phải có</strong> trong mọi dự án Axum thực tế! Sau khi cài <code>IntoResponse</code> cho <code>AppError</code> một lần duy nhất, toàn bộ các route handler của bạn chỉ việc dùng dấu <code>?</code> thoải mái cho cả lỗi DB, lỗi Validate lẫn lỗi Not Found!
+            </p>
+          </div>
+        </div>
+        <div class="code-compare">
+          <div class="code-col py">
+            <div class="code-header"><span>PYTHON (FASTAPI HTTPEXCEPTION)</span></div>
+            <pre><code>from fastapi import HTTPException
+
+@app.get("/users/{user_id}")
+async def get_user(user_id: int):
+    user = await repo.find(user_id)
+    if not user:
+        raise HTTPException(status_code=404, detail="Không tìm thấy user")
+    return user</code></pre>
+          </div>
+          <div class="code-col rs">
+            <div class="code-header"><span>RUST (`src/error.rs` CHUẨN PRODUCTION CHO AXUM)</span></div>
+            <pre><code>use axum::{http::StatusCode, response::{IntoResponse, Response}, Json};
+use serde_json::json;
+
+#[derive(Debug, thiserror::Error)]
+pub enum AppError {
+    #[error("Không tìm thấy: {0}")]
+    NotFound(String),
+    #[error("Dữ liệu đầu vào không hợp lệ: {0}")]
+    BadRequest(String),
+    #[error("Lỗi cơ sở dữ liệu")]
+    Db(#[from] sqlx::Error),
+}
+
+impl IntoResponse for AppError {
+    fn into_response(self) -> Response {
+        let (status, msg) = match &self {
+            Self::NotFound(m) => (StatusCode::NOT_FOUND, m.clone()),
+            Self::BadRequest(m) => (StatusCode::BAD_REQUEST, m.clone()),
+            Self::Db(err) => {
+                tracing::error!(error = %err, "Lỗi truy vấn SQL");
+                (StatusCode::INTERNAL_SERVER_ERROR, "Lỗi hệ thống nội bộ".into())
+            }
+        };
+        (status, Json(json!({ "error": msg }))).into_response()
+    }
+}
+
+// Giờ đây mọi Route viết siêu gọn bằng dấu `?`:
+async fn get_user(
+    axum::extract::State(pool): axum::extract::State<sqlx::PgPool>,
+    axum::extract::Path(id): axum::extract::Path<i64>,
+) -> Result<Json<User>, AppError> {
+    let user = find_user(&pool, id).await? // Lỗi SQL tự biến thành AppError::Db!
+        .ok_or_else(|| AppError::NotFound(format!("User {id}")))?;
+    Ok(Json(user))
+}</code></pre>
+          </div>
+        </div>
+        <div class="lesson-notes">
+          <div class="note-card">
+            <span class="note-title">Không bao giờ lộ chi tiết lỗi SQL nội bộ ra ngoài cho Hacker!</span>
+            Chú ý ở nhánh <code>Self::Db(err)</code>: ta ghi chi tiết <code>err</code> vào <code>tracing::error!</code> cho kỹ sư vận hành đọc, nhưng chỉ trả thông báo chung <code>"Lỗi hệ thống nội bộ"</code> ra JSON cho client!
+          </div>
+          <div class="note-card warn">
+            <span class="note-title">Đặt alias `pub type ApiResult&lt;T&gt; = Result&lt;Json&lt;T&gt;, AppError&gt;;`</span>
+            Định nghĩa dòng type alias này giúp chữ ký mọi route ngắn gọn chỉ còn: <code>async fn get_user(...) -&gt; ApiResult&lt;User&gt;</code>!
+          </div>
+        </div>
+      </article>
+
+      <!-- Lesson 2 -->
+      <article class="lesson-block" id="jwt-auth-extractor">
+        <div class="lesson-top">
+          <div>
+            <h2>15.2 Xác thực JWT: Thay `Depends(get_current_user)` bằng Custom Extractor</h2>
+            <p class="lesson-explain">
+              Trong FastAPI, bạn thêm <code>user: AuthUser = Depends(...)</code> vào tham số hàm để bắt buộc đăng nhập. Trong Axum còn sạch hơn nữa: chỉ cần cài <code>FromRequestParts</code> cho struct <code>AuthUser</code>, bất kỳ route nào ghi <code>user: AuthUser</code> ở tham số sẽ <strong>tự động kiểm tra Bearer JWT</strong> trước khi chạy vào hàm!
+            </p>
+          </div>
+        </div>
+        <div class="code-compare">
+          <div class="code-col py">
+            <div class="code-header"><span>PYTHON (FASTAPI DEPENDS + PYJWT)</span></div>
+            <pre><code>async def get_current_user(
+    authorization: str = Header(...)
+) -> AuthUser:
+    token = authorization.removeprefix("Bearer ")
+    payload = jwt.decode(token, SECRET, algorithms=["HS256"])
+    return AuthUser(user_id=payload["sub"])
+
+@app.get("/me")
+async def me(user: AuthUser = Depends(get_current_user)):
+    return {"user_id": user.user_id}</code></pre>
+          </div>
+          <div class="code-col rs">
+            <div class="code-header"><span>RUST (AXUM `FromRequestParts` EXTRACTOR)</span></div>
+            <pre><code>use axum::{extract::FromRequestParts, http::{header, request::Parts, StatusCode}};
+use jsonwebtoken::{decode, DecodingKey, Validation};
+
+#[derive(Debug, serde::Deserialize)]
+pub struct Claims { pub sub: i64, pub exp: usize }
+
+pub struct AuthUser { pub user_id: i64 }
+
+impl<S: Send + Sync> FromRequestParts<S> for AuthUser {
+    type Rejection = (StatusCode, &'static str);
+
+    async fn from_request_parts(parts: &mut Parts, _state: &S) -> Result<Self, Self::Rejection> {
+        let auth_header = parts.headers.get(header::AUTHORIZATION)
+            .and_then(|v| v.to_str().ok())
+            .and_then(|s| s.strip_prefix("Bearer "))
+            .ok_or((StatusCode::UNAUTHORIZED, "Thiếu Bearer token"))?;
+
+        let token_data = decode::<Claims>(
+            auth_header,
+            &DecodingKey::from_secret(b"my-jwt-secret"),
+            &Validation::default(),
+        ).map_err(|_| (StatusCode::UNAUTHORIZED, "Token hết hạn hoặc không hợp lệ"))?;
+
+        Ok(AuthUser { user_id: token_data.claims.sub })
+    }
+}
+
+// Route nào cần đăng nhập chỉ việc đặt `user: AuthUser` vào tham số!
+async fn get_profile(user: AuthUser) -> String {
+    format!("Xin chào user #{}", user.user_id)
+}</code></pre>
+          </div>
+        </div>
+        <div class="lesson-notes">
+          <div class="note-card">
+            <span class="note-title">Thứ tự tham số trong hàm Handler của Axum</span>
+            Các Extractor chỉ đọc Header/Path/Query/State (<code>FromRequestParts</code> như <code>AuthUser</code>, <code>State</code>, <code>Path</code>) luôn đặt <strong>trước</strong>; còn Extractor tiêu thụ Body (<code>Json&lt;T&gt;</code>, <code>Bytes</code>, <code>Multipart</code>) luôn đặt ở <strong>tham số cuối cùng</strong>!
+          </div>
+          <div class="note-card warn">
+            <span class="note-title">Lưu mật khẩu người dùng vào DB: Luôn dùng `argon2`</span>
+            Không bao giờ băm mật khẩu bằng SHA-256 trần; hãy dùng crate <code>argon2</code> chuẩn OWASP (chạy trong <code>spawn_blocking</code> vì Argon2 cố tình tính toán nặng CPU để chống dò mật khẩu).
+          </div>
+        </div>
+      </article>
+
+      <!-- Lesson 3 -->
+      <article class="lesson-block" id="cors-ratelimit-limits">
+        <div class="lesson-top">
+          <div>
+            <h2>15.3 Khiên Bảo vệ API: `CORS`, `Timeout` &amp; Giới hạn Dung lượng Upload</h2>
+            <p class="lesson-explain">
+              Bộ thư viện <code>tower-http</code> cung cấp sẵn mọi lớp Middleware chuẩn công nghiệp để chống tấn công gửi body khổng lồ làm tràn RAM, cấu hình CORS cho Frontend gọi vào và ngắt các request treo quá lâu.
+            </p>
+          </div>
+        </div>
+        <div class="code-compare">
+          <div class="code-col py">
+            <div class="code-header"><span>PYTHON (FASTAPI CORSMIDDLEWARE)</span></div>
+            <pre><code>from fastapi.middleware.cors import CORSMiddleware
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["https://app.example.com"],
+    allow_methods=["GET", "POST"],
+    allow_headers=["*"],
+)</code></pre>
+          </div>
+          <div class="code-col rs">
+            <div class="code-header"><span>RUST (`tower-http` LAYERS CHO AXUM)</span></div>
+            <pre><code>use axum::{extract::DefaultBodyLimit, http::{HeaderValue, Method}, Router};
+use std::time::Duration;
+use tower_http::{cors::CorsLayer, timeout::TimeoutLayer};
+
+let cors = CorsLayer::new()
+    .allow_origin("https://app.example.com".parse::<HeaderValue>().unwrap())
+    .allow_methods([Method::GET, Method::POST]);
+
+let app = Router::new()
+    .merge(api_routes())
+    // Mặc định Axum giới hạn JSON body 2MB; nâng lên 25MB cho route upload CSV:
+    .layer(DefaultBodyLimit::max(25 * 1024 * 1024))
+    // Tự động trả 408 Request Timeout nếu xử lý quá 15 giây:
+    .layer(TimeoutLayer::new(Duration::from_secs(15)))
+    .layer(cors);</code></pre>
+          </div>
+        </div>
+        <div class="lesson-notes">
+          <div class="note-card">
+            <span class="note-title">Cần Rate Limiting theo địa chỉ IP (chống spam API)?</span>
+            Dùng crate <strong><code>tower_governor</code></strong> — chỉ 3 dòng cấu hình là giới hạn ví dụ tối đa 50 requests/giây mỗi IP bằng thuật toán GCRA siêu nhẹ!
+          </div>
+          <div class="note-card warn">
+            <span class="note-title">Upload file lớn hàng trăm MB: Dùng Streaming `Multipart`!</span>
+            Với file lớn hơn vài chục MB, đừng nạp cả cục vào RAM mà dùng <code>mut multipart: axum::extract::Multipart</code> đọc cuốn chiếu từng mảnh chunk ghi thẳng xuống đĩa hoặc S3!
+          </div>
+        </div>
+      </article>
+
+      <!-- Lesson 4 -->
+      <article class="lesson-block" id="sse-streaming-and-s3">
+        <div class="lesson-top">
+          <div>
+            <h2>15.4 Server-Sent Events (SSE Streaming) &amp; Đọc/Ghi S3 Data Lake (`object_store`)</h2>
+            <p class="lesson-explain">
+              Hai tác vụ cực kỳ phổ biến khi làm AI/Data API hiện nay: (1) Đẩy luồng kết quả thời gian thực về trình duyệt qua <strong>SSE</strong> (như kiểu ChatGPT gõ từng chữ hoặc live dashboard), và (2) Đọc/ghi trực tiếp file Parquet/JSONL trên <strong>AWS S3 / Cloudflare R2 / MinIO</strong> bằng crate <code>object_store</code>.
+            </p>
+          </div>
+        </div>
+        <div class="code-compare">
+          <div class="code-col py">
+            <div class="code-header"><span>PYTHON (`StreamingResponse` &amp; `boto3`)</span></div>
+            <pre><code>import boto3
+
+s3 = boto3.client("s3")
+s3.put_object(
+    Bucket="analytics-lake",
+    Key="2026-12-03/batch_01.parquet",
+    Body=parquet_bytes,
+)</code></pre>
+          </div>
+          <div class="code-col rs">
+            <div class="code-header"><span>RUST (`object_store` ĐA ĐÁM MÂY + AXUM SSE)</span></div>
+            <pre><code>use object_store::{aws::AmazonS3Builder, path::Path as ObjPath, ObjectStore};
+use bytes::Bytes;
+
+// 1. Kết nối dùng chung cho cả AWS S3, MinIO, Cloudflare R2:
+let s3 = AmazonS3Builder::from_env()
+    .with_bucket_name("analytics-lake")
+    .build()?;
+
+let location = ObjPath::from("2026-12-03/batch_01.parquet");
+s3.put(&location, Bytes::from(parquet_bytes).into()).await?;
+
+// 2. Trả luồng Server-Sent Events (SSE) realtime trong Axum:
+use axum::response::sse::{Event, KeepAlive, Sse};
+use tokio_stream::{wrappers::IntervalStream, StreamExt};
+
+async fn live_metrics() -> Sse<impl futures::Stream<Item = Result<Event, std::convert::Infallible>>> {
+    let stream = IntervalStream::new(tokio::time::interval(std::time::Duration::from_secs(1)))
+        .map(|_| Ok(Event::default().data(r#"{"qps": 14200}"#)));
+    Sse::new(stream).keep_alive(KeepAlive::default())
+}</code></pre>
+          </div>
+        </div>
+        <div class="lesson-notes">
+          <div class="note-card">
+            <span class="note-title">Vì sao `object_store` tốt hơn AWS SDK đồ sộ cho Data Dev?</span>
+            <code>object_store</code> do chính đội ngũ <strong>Apache Arrow / DataFusion / Polars</strong> phát triển: biên dịch nhanh hơn gấp 5 lần `aws-sdk-s3` và đổi giữa S3, GCS, Azure Blob hay thư mục ổ cứng local chỉ bằng 1 dòng cấu hình!
+          </div>
+          <div class="note-card warn">
+            <span class="note-title">Kiểu `bytes::Bytes` là gì?</span>
+            <code>Bytes</code> giống như <code>Arc&lt;[u8]&gt;</code> chuyên dụng cho mạng và I/O: cắt nhỏ hoặc clone truyền qua hàng chục luồng mạng tốn <strong>0 byte copy RAM</strong>!
+          </div>
+        </div>
+      </article>
+
+      <!-- Lesson 5 -->
+      <article class="lesson-block" id="kafka-message-queues">
+        <div class="lesson-top">
+          <div>
+            <h2>15.5 Tiêu thụ Dữ liệu Luồng Lớn: Kafka (`rdkafka`) &amp; NATS / Redis Streams</h2>
+            <p class="lesson-explain">
+              Đây chính là mảng mà Rust tỏa sáng rực rỡ nhất trong Data Engineering: một Kafka Consumer viết bằng Python thường hụt hơi ở ngưỡng vài nghìn message/giây do GIL và GC pause; còn một Rust Consumer với <code>rdkafka</code> dễ dàng nuốt gọn <strong>100.000+ messages/giây</strong> chỉ trên 1 container nhỏ!
+            </p>
+          </div>
+        </div>
+        <div class="code-compare">
+          <div class="code-col py">
+            <div class="code-header"><span>PYTHON (`aiokafka`)</span></div>
+            <pre><code>consumer = AIOKafkaConsumer(
+    "raw-events",
+    bootstrap_servers="localhost:9092",
+    group_id="etl-workers",
+)
+await consumer.start()
+async for msg in consumer:
+    await handle_payload(msg.value)</code></pre>
+          </div>
+          <div class="code-col rs">
+            <div class="code-header"><span>RUST (`rdkafka` STREAMCONSUMER BẤT ĐỒNG BỘ)</span></div>
+            <pre><code>use rdkafka::config::ClientConfig;
+use rdkafka::consumer::{Consumer, StreamConsumer};
+use rdkafka::Message;
+
+let consumer: StreamConsumer = ClientConfig::new()
+    .set("bootstrap.servers", "localhost:9092")
+    .set("group.id", "etl-workers")
+    .set("enable.auto.commit", "false") // Tự commit sau khi ghi DB thành công!
+    .create()?;
+
+consumer.subscribe(&["raw-events"])?;
+
+loop {
+    let msg = consumer.recv().await?;
+    if let Some(payload) = msg.payload() {
+        handle_payload(payload).await?;
+        consumer.commit_message(&msg, rdkafka::consumer::CommitMode::Async)?;
+    }
+}</code></pre>
+          </div>
+        </div>
+        <div class="lesson-notes">
+          <div class="note-card">
+            <span class="note-title">Mẹo tăng thông lượng gấp 20x: Gom Micro-Batch theo cả Số lượng &amp; Thời gian!</span>
+            Dùng <code>tokio_stream::StreamExt::chunks_timeout(500, Duration::from_millis(200))</code> để gom tối đa 500 bản tin Kafka (hoặc sau mỗi 200ms) rồi Bulk Insert xuống Postgres/Parquet một lần!
+          </div>
+          <div class="note-card warn">
+            <span class="note-title">Lưu ý khi build `rdkafka` trên máy Mac / Docker</span>
+            Bật feature <code>cmake-build</code> trong <code>Cargo.toml</code> để Cargo tự động biên dịch thư viện gốc `librdkafka` C đi kèm. Nếu bạn tự chọn hệ thống hàng đợi mới từ đầu, hãy cân nhắc <strong>NATS JetStream (`async-nats`)</strong> thuần Rust biên dịch siêu nhanh!
+          </div>
+        </div>
+      </article>
+
+      <nav class="pager" id="chapterPager"></nav>
+    </main>
+  </div>
+
+  <script src="rosetta.js"></script>
+</body>
+</html>

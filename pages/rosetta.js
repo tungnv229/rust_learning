@@ -12,7 +12,11 @@
     { id: "ch09", num: "09", title: "Kết nối Database Toàn diện", file: "pages/09-database.html", totalLessons: 5 },
     { id: "ch10", num: "10", title: "HTTP, Config, Log, DateTime & Test", file: "pages/10-production-essentials.html", totalLessons: 4 },
     { id: "ch11", num: "11", title: "Khởi tạo Project & Kiến trúc Service", file: "pages/11-project-setup-architecture.html", totalLessons: 5 },
-    { id: "ch12", num: "12", title: "Build & Deploy lên Server Thực tế", file: "pages/12-build-and-deploy.html", totalLessons: 5 }
+    { id: "ch12", num: "12", title: "Build & Deploy lên Server Thực tế", file: "pages/12-build-and-deploy.html", totalLessons: 5 },
+    { id: "ch13", num: "13", title: "Cú pháp Sử dụng & Xây dựng CLI", file: "pages/13-cli-mastery.html", totalLessons: 6 },
+    { id: "ch14", num: "14", title: "Lifetimes 'a, Smart Pointers & Concurrency", file: "pages/14-lifetimes-concurrency.html", totalLessons: 5 },
+    { id: "ch15", num: "15", title: "API Auth (JWT), Streaming, S3 & Kafka", file: "pages/15-api-security-streaming.html", totalLessons: 5 },
+    { id: "ch16", num: "16", title: "Sửa lỗi Compiler, Benchmark & Chuẩn Hero", file: "pages/16-compiler-errors-hero.html", totalLessons: 5 }
   ];
 
   const SEARCH_INDEX = [
@@ -67,7 +71,28 @@
     { ch: "Chương 12 (Deploy)", title: "Multi-stage Dockerfile với cargo-chef & Distroless 25MB", url: "pages/12-build-and-deploy.html#dockerfile-cargo-chef", kw: "deploy docker dockerfile container cargo-chef distroless rustls" },
     { ch: "Chương 12 (Deploy)", title: "Cross-Compile từ máy Mac sang VPS Linux (cargo-zigbuild + scp)", url: "pages/12-build-and-deploy.html#cross-compile-mac-to-linux", kw: "deploy cross compile mac linux vps musl zigbuild scp ssh" },
     { ch: "Chương 12 (Deploy)", title: "Cấu hình systemd + Caddy / Nginx Reverse Proxy trên Linux", url: "pages/12-build-and-deploy.html#systemd-reverse-proxy", kw: "deploy systemd service ubuntu debian linux nginx caddy https journalctl" },
-    { ch: "Chương 12 (Deploy)", title: "CI/CD tự động với GitHub Actions & rust-cache", url: "pages/12-build-and-deploy.html#github-actions-cicd", kw: "deploy cicd ci github actions cache fly railway cloud run" }
+    { ch: "Chương 12 (Deploy)", title: "CI/CD tự động với GitHub Actions & rust-cache", url: "pages/12-build-and-deploy.html#github-actions-cicd", kw: "deploy cicd ci github actions cache fly railway cloud run" },
+    { ch: "Chương 13 (CLI)", title: "Cú pháp dấu -- khi chạy cargo run & cargo test", url: "pages/13-cli-mastery.html#cargo-cli-flags", kw: "cli cargo run test nocapture help args --" },
+    { ch: "Chương 13 (CLI)", title: "Quản lý Toolchain rustup & các plugin cargo-* (expand, audit)", url: "pages/13-cli-mastery.html#rustup-and-cargo-tools", kw: "cli rustup nightly doc book cargo-expand cargo-audit binstall rustlings" },
+    { ch: "Chương 13 (CLI)", title: "Đọc tham số env::args & Nối ống lệnh Unix Pipe (stdin/stdout)", url: "pages/13-cli-mastery.html#stdin-stdout-pipes", kw: "cli sys.argv env::args stdin stdout stderr pipe bufwriter" },
+    { ch: "Chương 13 (CLI)", title: "Viết CLI đa lệnh con (Subcommands) với clap Derive", url: "pages/13-cli-mastery.html#clap-subcommands", kw: "cli typer argparse click clap parser subcommand valueenum flags" },
+    { ch: "Chương 13 (CLI)", title: "Gọi lệnh Shell con: subprocess.run sang std::process::Command", url: "pages/13-cli-mastery.html#subprocess-command", kw: "cli subprocess shell exec std::process::command output status" },
+    { ch: "Chương 13 (CLI)", title: "Thanh tiến trình indicatif (tqdm) & TUI ratatui", url: "pages/13-cli-mastery.html#indicatif-progress-tui", kw: "cli tqdm rich progress bar indicatif dialoguer ratatui tui" },
+    { ch: "Chương 14 (Nâng cao)", title: "Giải mã ký hiệu Lifetime 'a trên hàm", url: "pages/14-lifetimes-concurrency.html#lifetimes-explained", kw: "lifetime 'a elision dangling borrow" },
+    { ch: "Chương 14 (Nâng cao)", title: "Struct giữ tham chiếu Record<'a> & 'static", url: "pages/14-lifetimes-concurrency.html#struct-lifetimes-static", kw: "lifetime struct 'static spawn" },
+    { ch: "Chương 14 (Nâng cao)", title: "Cow<'a, str> Clone-on-Write tối ưu làm sạch Data", url: "pages/14-lifetimes-concurrency.html#cow-clone-on-write", kw: "cow clone on write smart pointer box rc arc" },
+    { ch: "Chương 14 (Nâng cao)", title: "Cache đa luồng trong API: Arc<RwLock> & DashMap / Moka", url: "pages/14-lifetimes-concurrency.html#shared-state-dashmap", kw: "concurrency arc mutex rwlock dashmap moka cache" },
+    { ch: "Chương 14 (Nâng cao)", title: "Hàng đợi tokio::sync::mpsc & đua tác vụ tokio::select!", url: "pages/14-lifetimes-concurrency.html#channels-and-select", kw: "async channel queue mpsc oneshot broadcast select! timeout" },
+    { ch: "Chương 15 (Prod API)", title: "AppError cài IntoResponse trả JSON lỗi chuẩn cho Axum", url: "pages/15-api-security-streaming.html#axum-apperror-intoresponse", kw: "api error intoresponse httpexception status json" },
+    { ch: "Chương 15 (Prod API)", title: "Xác thực JWT & Extractor AuthUser (thay FastAPI Depends)", url: "pages/15-api-security-streaming.html#jwt-auth-extractor", kw: "api auth jwt bearer depends fromrequestparts argon2" },
+    { ch: "Chương 15 (Prod API)", title: "Middleware CORS, Timeout, Rate Limit & giới hạn Upload", url: "pages/15-api-security-streaming.html#cors-ratelimit-limits", kw: "api middleware cors rate limit timeout multipart upload" },
+    { ch: "Chương 15 (Prod API)", title: "Server-Sent Events (SSE Streaming) & S3 Data Lake (object_store)", url: "pages/15-api-security-streaming.html#sse-streaming-and-s3", kw: "stream sse boto3 s3 minio r2 parquet object_store" },
+    { ch: "Chương 15 (Prod API)", title: "Tiêu thụ Kafka tốc độ cao (rdkafka) & NATS", url: "pages/15-api-security-streaming.html#kafka-message-queues", kw: "kafka rdkafka consumer queue nats stream micro-batch" },
+    { ch: "Chương 16 (Hero)", title: "Hóa giải lỗi E0382, E0502 (vừa đọc vừa ghi) & E0597", url: "pages/16-compiler-errors-hero.html#fix-borrow-errors", kw: "error e0382 e0502 e0597 e0117 compiler borrow checker fix" },
+    { ch: "Chương 16 (Hero)", title: "Hóa giải lỗi Async !Send (giữ MutexGuard qua .await)", url: "pages/16-compiler-errors-hero.html#fix-async-send-error", kw: "error async send mutexguard await debug_handler" },
+    { ch: "Chương 16 (Hero)", title: "Tự viết Macro macro_rules! & parametrize test với rstest", url: "pages/16-compiler-errors-hero.html#declarative-macros", kw: "macro macro_rules! parametrize rstest dry" },
+    { ch: "Chương 16 (Hero)", title: "Đo Benchmark khoa học với criterion & biểu đồ Flamegraph", url: "pages/16-compiler-errors-hero.html#benchmark-profiling", kw: "benchmark criterion black_box profile flamegraph performance" },
+    { ch: "Chương 16 (Hero)", title: "Thước đo 4 cấp độ Zero -> Junior -> Mid -> Rust Hero", url: "pages/16-compiler-errors-hero.html#zero-to-hero-checklist", kw: "hero checklist roadmap portfolio level" }
   ];
 
   const STORAGE_KEY = "py_rs_lessons_done_v2";
@@ -172,7 +197,7 @@
     if (navListEl) {
       const prevLabel = navListEl.previousElementSibling;
       if (prevLabel && prevLabel.classList.contains("sidebar-label")) {
-        prevLabel.textContent = "Lộ trình 12 Chương";
+        prevLabel.textContent = "Lộ trình 16 Chương";
       }
       navListEl.innerHTML = PAGES.map(p => {
         const active = p.id === pageId ? "active" : "";

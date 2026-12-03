@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chương 16: Cẩm nang Sửa lỗi Compiler, Benchmark &amp; Chuẩn Hero | Python ↔ Rust</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="rosetta.css" />
+</head>
+<body data-page="ch16">
+
+  <header class="topbar">
+    <a class="brand" href="../python_to_rust_rosetta.html">
+      <span class="brand-badge">PY → RS</span>
+      <span class="brand-title">Python ↔ Rust Rosetta Manual</span>
+    </a>
+    <div class="topbar-right">
+      <div class="progress-pill">
+        <span id="globalProgressText">0/73 mục</span>
+        <div class="progress-track"><div class="progress-fill" id="globalProgressFill"></div></div>
+      </div>
+      <button class="btn" id="themeToggleBtn" type="button">Sáng / Tối</button>
+    </div>
+  </header>
+
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="sidebar-label">Tìm nhanh toàn sổ tay</div>
+      <div class="sidebar-search-wrap" id="sidebarSearchWrap"></div>
+      <div class="sidebar-label">Lộ trình 16 Chương</div>
+      <ul class="nav-list" id="sidebarNav"></ul>
+      <div id="pageTocWrap">
+        <div class="sidebar-label">Trong trang này</div>
+        <ul class="toc-list" id="pageToc"></ul>
+      </div>
+    </aside>
+
+    <main class="content-area">
+      <header class="chapter-header">
+        <div class="chapter-eyebrow">Chương 16 • Mảnh ghép Cuối cùng của Hành trình Zero to Hero</div>
+        <h1>Cẩm nang Bắt bệnh Lỗi `rustc`, Đo Benchmark &amp; Thước đo Hero</h1>
+        <p class="chapter-lead">
+          90% thời gian bị kẹt khi mới học Rust xoay quanh đúng <strong>5 mã lỗi biên dịch lặp đi lặp lại</strong>. Nắm sẵn công thức hóa giải 5 lỗi này kèm cách đo đạc hiệu năng thực chứng sẽ giúp bạn tự tin chinh phục mọi bài toán khó nhất.
+        </p>
+      </header>
+
+      <section class="syntax-summary">
+        <div class="summary-bar">
+          <div>Bảng Tra Nhanh 5 Mã Lỗi Đỏ Kinh Điển Nhất của `rustc`</div>
+          <span>Gặp lỗi nào — tra đúng dòng đó!</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th class="col-rs">Mã lỗi / Thông báo</th>
+                <th>Nguyên nhân gốc rễ</th>
+                <th>Cách hóa giải chuẩn nhất</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code class="rs-pill">E0382: borrow of moved value</code></td>
+                <td>Biến đã bị chuyển quyền sở hữu (Move) vào hàm hoặc vòng lặp trước đó.</td>
+                <td>Đổi hàm nhận mượn <code>&amp;x</code> (thay vì <code>x</code>), hoặc gọi <code>x.clone()</code> nếu cần bản sao riêng.</td>
+              </tr>
+              <tr>
+                <td><code class="rs-pill">E0502: cannot borrow as mutable because also borrowed as immutable</code></td>
+                <td>Đang giữ một tham chiếu đọc <code>&amp;x</code> sống chồng lên lúc gọi hàm sửa <code>&amp;mut x</code>.</td>
+                <td>Dùng xong biến đọc rồi mới sửa, hoặc copy giá trị số nhỏ ra trước khi gọi hàm <code>&amp;mut</code>.</td>
+              </tr>
+              <tr>
+                <td><code class="rs-pill">E0597: `x` does not live long enough</code></td>
+                <td>Cố giữ tham chiếu tới một biến tạm sắp bị xóa ở dấu <code>}</code> gần nhất.</td>
+                <td>Đưa biến gốc ra phạm vi ngoài rộng hơn, hoặc đổi kiểu sang sở hữu hẳn (<code>String</code> / <code>Arc</code>).</td>
+              </tr>
+              <tr>
+                <td><code class="rs-pill">future cannot be sent between threads safely (`!Send`)</code></td>
+                <td>Giữ <code>Rc&lt;T&gt;</code> hoặc <code>std::sync::MutexGuard</code> vắt ngang qua câu lệnh <code>.await</code>!</td>
+                <td>Đổi <code>Rc</code> → <code>Arc</code>; bọc <code>mutex.lock()</code> trong khối <code>{ ... }</code> nhỏ để nhả khóa trước khi <code>.await</code>!</td>
+              </tr>
+              <tr>
+                <td><code class="rs-pill">E0117: only traits defined in current crate can be implemented</code></td>
+                <td><strong>Orphan Rule</strong>: Cố cài trait của thư viện A cho struct của thư viện B.</td>
+                <td>Bọc struct vào <strong>Newtype</strong> của riêng bạn: <code>pub struct MyWrapper(ExternalType);</code>!</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Lesson 1 -->
+      <article class="lesson-block" id="fix-borrow-errors">
+        <div class="lesson-top">
+          <div>
+            <h2>16.1 Hóa giải Lỗi `E0502` (Vừa Đọc Vừa Ghi cùng một đối tượng)</h2>
+            <p class="lesson-explain">
+              Đây là tình huống người từ Python sang vấp nhiều nhất: bạn lấy một phần tử từ <code>vec</code> hoặc <code>map</code> ra giữ trong biến tạm, rồi ngay dòng dưới lại gọi hàm thêm/sửa vào chính <code>vec</code> đó!
+            </p>
+          </div>
+        </div>
+        <div class="code-compare">
+          <div class="code-col py">
+            <div class="code-header"><span>CODE BỊ `rustc` TỪ CHỐI (LỖI E0502)</span></div>
+            <pre><code>let mut logs = vec![String::from("init")];
+
+// Mượn ĐỌC phần tử đầu tiên:
+let first: &String = &logs[0];
+
+// LỖI E0502! `logs.push` có thể cấp phát lại vùng RAM mới cho cả mảng,
+// làm con trỏ `first` trỏ vào vùng nhớ rác đã hủy!
+logs.push(format!("copy_of_{first}"));
+
+println!("{first}");</code></pre>
+          </div>
+          <div class="code-col rs">
+            <div class="code-header"><span>CÁCH SỬA ĐÚNG CHUẨN IDIOMATIC RUST</span></div>
+            <pre><code>let mut logs = vec![String::from("init")];
+
+// Tách bước Tạo chuỗi mới ra trước (kết thúc việc mượn đọc `logs[0]` ngay tại `;`),
+// sau đó mới gọi `.push()` mượn ghi!
+let next_entry = format!("copy_of_{}", logs[0]);
+logs.push(next_entry);
+
+println!("{}", logs[0]);</code></pre>
+          </div>
+        </div>
+        <div class="lesson-notes">
+          <div class="note-card">
+            <span class="note-title">Bạn vừa thấy Borrow Checker cứu bạn khỏi một Bug C++ chí mạng!</span>
+            Trong C++, đoạn code bên trái vẫn biên dịch êm ru nhưng khi <code>logs</code> đầy và tự nhân đôi dung lượng Heap, biến <code>first</code> lập tức biến thành <em>dangling pointer</em> gây crash ngẫu nhiên trên production!
+          </div>
+          <div class="note-card warn">
+            <span class="note-title">Lệnh giải thích sâu mọi mã lỗi ngay trên Terminal</span>
+            Bất cứ khi nào gặp mã lỗi ví dụ <code>error[E0502]</code>, bạn có thể gõ <code>rustc --explain E0502</code> để đọc ví dụ minh họa chính thức ngay lập tức.
+          </div>
+        </div>
+      </article>
+
+      <!-- Lesson 2 -->
+      <article class="lesson-block" id="fix-async-send-error">
+        <div class="lesson-top">
+          <div>
+            <h2>16.2 Hóa giải Lỗi Đáng Sợ Nhất trong Async API: `future cannot be sent between threads safely`</h2>
+            <p class="lesson-explain">
+              Trong <code>axum</code> / <code>tokio</code>, một request đang chạy ở Thread 1 khi gặp dấu <code>.await</code> có thể được đánh thức dậy tiếp tục chạy ở Thread 2! Vì vậy, mọi biến còn sống vắt ngang qua dấu <code>.await</code> bắt buộc phải thỏa mãn trait <code>Send</code>. Giữ khóa <code>std::sync::MutexGuard</code> qua <code>.await</code> sẽ báo lỗi dài cả trang màn hình — nhưng sửa chỉ mất đúng 2 dấu ngoặc nhọn <code>{ }</code>!
+            </p>
+          </div>
+        </div>
+        <div class="code-compare">
+          <div class="code-col py">
+            <div class="code-header"><span>CODE LỖI (GIỮ MUTEXGUARD QUA DẤU `.await`)</span></div>
+            <pre><code>async fn handler(State(cache): State<Arc<Mutex<Vec<String>>>>) {
+    // Khóa `guard` (!Send) vẫn đang mở...
+    let mut guard = cache.lock().unwrap();
+    guard.push("step_1".into());
+
+    // LỖI ĐỎ! Không được ôm khóa đồng bộ đi ngủ qua `.await`!
+    call_external_api().await;
+}</code></pre>
+          </div>
+          <div class="code-col rs">
+            <div class="code-header"><span>CÁCH SỬA ĐÚNG TRONG 3 GIÂY (BỌC KHỐI `{ }` NHỎ)</span></div>
+            <pre><code>async fn handler(State(cache): State<Arc<Mutex<Vec<String>>>>) {
+    {
+        let mut guard = cache.lock().unwrap();
+        guard.push("step_1".into());
+    } // <- Chạm dấu `}`, `guard` tự động hủy và NHẢ KHÓA trước khi `.await`!
+
+    // Giờ gọi `.await` hoàn toàn an toàn và thỏa mãn `Send` 100%!
+    call_external_api().await;
+}</code></pre>
+          </div>
+        </div>
+        <div class="lesson-notes">
+          <div class="note-card">
+            <span class="note-title">Khi nào thực sự cần giữ khóa xuyên qua `.await`?</span>
+            Chỉ trong trường hợp cực hiếm bạn bắt buộc phải giữ khóa trong lúc chờ I/O mạng thì mới đổi sang dùng <code>tokio::sync::Mutex</code> (chậm hơn <code>std::sync::Mutex</code> nhưng giữ qua <code>.await</code> được).
+          </div>
+          <div class="note-card warn">
+            <span class="note-title">Macro kiểm tra lỗi thiếu `Send` trong Handler Axum siêu rõ: `#[axum::debug_handler]`</span>
+            Nếu viết hàm handler cho Axum mà gặp thông báo lỗi Trait khó hiểu, hãy gắn 1 dòng <code>#[axum::debug_handler]</code> ngay trên hàm đó (bật feature <code>macros</code> của <code>axum</code>) — nó sẽ chỉ đích danh chính xác biến nào đang gây lỗi!
+          </div>
+        </div>
+      </article>
+
+      <!-- Lesson 3 -->
+      <article class="lesson-block" id="declarative-macros">
+        <div class="lesson-top">
+          <div>
+            <h2>16.3 Tự viết Macro (`macro_rules!`) để Xóa Bỏ Code Lặp lại</h2>
+            <p class="lesson-explain">
+              Bạn đã dùng <code>vec![1, 2]</code>, <code>println!</code>, <code>serde_json::json!</code> — tất cả đều là <strong>Declarative Macros</strong>! Khi thấy một đoạn cấu trúc lặp đi lặp lại trên nhiều kiểu dữ liệu hoặc khi viết bộ test bảng (table-driven tests giống <code>@pytest.mark.parametrize</code>), viết một <code>macro_rules!</code> nhỏ giúp code gọn đi 80%!
+            </p>
+          </div>
+        </div>
+        <div class="code-compare">
+          <div class="code-col py">
+            <div class="code-header"><span>PYTHON (`@pytest.mark.parametrize`)</span></div>
+            <pre><code>import pytest
+
+@pytest.mark.parametrize(
+    "status,expected",
+    [(200, True), (204, True), (500, False)],
+)
+def test_is_ok(status: int, expected: bool) -> None:
+    assert is_ok(status) == expected</code></pre>
+          </div>
+          <div class="code-col rs">
+            <div class="code-header"><span>RUST (`macro_rules!` SINH BỘ TEST TỰ ĐỘNG LÚC COMPILE)</span></div>
+            <pre><code>macro_rules! param_tests {
+    ( $( $name:ident : ($input:expr, $expected:expr) ),* $(,)? ) => {
+        $(
+            #[test]
+            fn $name() {
+                assert_eq!(is_ok($input), $expected);
+            }
+        )*
+    };
+}
+
+// Sinh ra 3 hàm `#[test]` độc lập chạy song song cực rõ tên!
+param_tests! {
+    status_200_ok: (200, true),
+    status_204_ok: (204, true),
+    status_500_err: (500, false),
+}</code></pre>
+          </div>
+        </div>
+        <div class="lesson-notes">
+          <div class="note-card">
+            <span class="note-title">Crate có sẵn nếu không muốn tự viết macro test: `rstest`!</span>
+            Cài <code>cargo add --dev rstest</code> là bạn có ngay <code>#[rstest] #[case(200, true)] #[case(500, false)]</code> và cả Fixtures tiêm tự động giống hệt trải nghiệm của <code>pytest</code>!
+          </div>
+          <div class="note-card warn">
+            <span class="note-title">Nguyên tắc dùng Macro của kỹ sư Senior</span>
+            Nếu một việc viết được bằng <strong>Hàm thường hoặc Generic/Trait</strong> thì luôn ưu tiên dùng Hàm. Chỉ dùng Macro khi cần nhận số lượng tham số tùy ý hoặc tự sinh khai báo hàm/struct!
+          </div>
+        </div>
+      </article>
+
+      <!-- Lesson 4 -->
+      <article class="lesson-block" id="benchmark-profiling">
+        <div class="lesson-top">
+          <div>
+            <h2>16.4 Đo Benchmark Chuẩn Khoa học (`criterion`) &amp; Tối ưu bằng Thực chứng</h2>
+            <p class="lesson-explain">
+              Một lập trình viên Rust cấp độ Hero không bao giờ đoán mò chỗ nào chậm — họ đo bằng số liệu thống kê với <strong><code>criterion</code></strong> (tự động chạy hàng nghìn vòng làm nóng CPU, phát hiện chênh lệch hiệu năng ±2% so với lần chạy trước và xuất báo cáo biểu đồ HTML!).
+            </p>
+          </div>
+        </div>
+        <div class="code-compare">
+          <div class="code-col py">
+            <div class="code-header"><span>PYTHON (`timeit` / `pytest-benchmark`)</span></div>
+            <pre><code>import timeit
+
+sec = timeit.timeit(
+    lambda: parse_csv(SAMPLE),
+    number=1000,
+)
+print(f"Trung bình: {sec:.4f} ms")</code></pre>
+          </div>
+          <div class="code-col rs">
+            <div class="code-header"><span>RUST (`benches/csv_bench.rs` VỚI `criterion` + `black_box`)</span></div>
+            <pre><code>use criterion::{black_box, criterion_group, criterion_main, Criterion};
+
+fn bench_csv_parser(c: &mut Criterion) {
+    let sample = std::fs::read_to_string("sample_data/api_metrics.csv").unwrap();
+
+    c.bench_function("parse_csv_zero_copy", |b| {
+        // `black_box` ngăn trình biên dịch thông minh quá mức tối ưu bỏ qua phép tính!
+        b.iter(|| parse_csv(black_box(&sample)))
+    });
+}
+
+criterion_group!(benches, bench_csv_parser);
+criterion_main!(benches);
+
+// Chạy bằng lệnh: `cargo bench` -> Mở báo cáo tại `target/criterion/report/index.html`!</code></pre>
+          </div>
+        </div>
+        <div class="lesson-notes">
+          <div class="note-card">
+            <span class="note-title">3 Thủ thuật tối ưu tốc độ dễ ăn điểm nhất trong Rust Data/API</span>
+            1. Đổi cấp phát lặp lại trong vòng lặp sang tái sử dụng 1 bộ đệm <code>buf.clear()</code> bên ngoài vòng lặp.<br/>
+            2. Dùng <code>Vec::with_capacity(n)</code> khi ước lượng được số phần tử.<br/>
+            3. Bọc đọc/ghi file bằng <code>BufReader</code> / <code>BufWriter</code> và serialize thẳng vào buffer mạng thay vì tạo <code>String</code> trung gian.
+          </div>
+          <div class="note-card warn">
+            <span class="note-title">Tìm hàm ngốn CPU nhất trên macOS với Flamegraph</span>
+            Cài <code>cargo install flamegraph</code> rồi chạy <code>cargo flamegraph --bin my-app</code> — nó sẽ xuất ra file biểu đồ lửa <code>flamegraph.svg</code> chỉ chính xác hàm nào đang chiếm bao nhiêu % CPU!
+          </div>
+        </div>
+      </article>
+
+      <!-- Lesson 5 -->
+      <article class="lesson-block" id="zero-to-hero-checklist">
+        <div class="lesson-top">
+          <div>
+            <h2>16.5 Bản đồ Năng lực 4 Cấp độ: Cần Đạt Gì Để Thực Sự Thành "Rust Hero"?</h2>
+            <p class="lesson-explain">
+              Đọc lý thuyết chỉ chiếm 20% — <strong>80% còn lại nằm ở số dòng code bạn tự tay vật lộn với trình biên dịch</strong>. Dưới đây là 4 cột mốc kiểm chứng thực tế để bạn tự đo xem mình đang ở đâu trên chặng đường Zero to Hero.
+            </p>
+          </div>
+        </div>
+        <div class="code-compare">
+          <div class="code-col py">
+            <div class="code-header"><span>CẤP ĐỘ 1 &amp; 2 (TUẦN 1 → TUẦN 7)</span></div>
+            <pre><code>[CẤP 1: FOUNDATION - Hết bỡ ngỡ cú pháp]
+✓ Giải xong 60% đầu bộ bài tập `rustlings`
+✓ Hoàn thành 3 hàm bài tập trong `week01/mini_csv_stats`
+✓ Không còn nhầm `String` vs `&str`, `let` vs `let mut`
+✓ Viết code không còn lạm dụng `.unwrap()` bừa bãi
+
+[CẤP 2: FLUENT - Viết công cụ Data CLI mượt mà]
+✓ Giải xong 100% `rustlings`
+✓ Thành thạo `struct`, `enum`, `trait`, Iterator pipeline
+✓ Tự viết được 1 CLI Tool bằng `clap` + `serde` + `csv`
+  chuyển đổi & làm sạch file CSV/JSONL hàng triệu dòng</code></pre>
+          </div>
+          <div class="code-col rs">
+            <div class="code-header"><span>CẤP ĐỘ 3 &amp; 4 (TUẦN 8 → HERO PRODUCTION)</span></div>
+            <pre><code>[CẤP 3: PRODUCTION ENGINEER - Tự dựng Backend & ETL]
+✓ Dựng trọn vẹn 1 REST API bằng `axum` + `tokio` + `sqlx`
+  có `AppError`, JWT Auth, Migration, `tracing` & Tests
+✓ Đóng gói Docker 25MB (`cargo-chef`) & CI GitHub Actions
+✓ Biết dùng `rayon` (`.par_iter()`) & `DashMap` / `mpsc`
+
+[CẤP 4: RUST HERO - Kiến trúc sư Hiệu năng cao]
+✓ Đọc hiểu & sửa mọi lỗi Lifetime `'a` / `!Send` trong 1 phút
+✓ Kết hợp `Polars`/`DuckDB`/`object_store` xử lý Parquet trên S3
+✓ Viết được module Rust tăng tốc Python 50x bằng `PyO3`
+✓ Biết đo `criterion` & đọc `flamegraph` tối ưu Zero-Copy!</code></pre>
+          </div>
+        </div>
+        <div class="lesson-notes">
+          <div class="note-card">
+            <span class="note-title">Thói quen học 60 phút/ngày hiệu quả gấp 10 lần học dồn cuối tuần</span>
+            Mỗi ngày chỉ cần: <strong>15 phút</strong> đọc 1–2 mục trong cuốn Rosetta Manual này → <strong>20 phút</strong> giải 3–4 bài trong `rustlings` → <strong>25 phút</strong> tự gõ code dự án nhỏ (tuyệt đối không copy-paste lúc đầu để ngón tay quen gõ kiểu tĩnh của Rust!).
+          </div>
+          <div class="note-card warn">
+            <span class="note-title">Khi nào nên nhờ AI hỗ trợ trong lúc học?</span>
+            Đừng nhờ AI viết hộ lời giải ngay! Hãy tự viết trước, để `rustc` chửi đỏ màn hình, tự đoán lý do, sau đó mới hỏi: <em>"Giải thích giúp tôi vì sao Borrow Checker từ chối đoạn này so với Python?"</em> — bạn sẽ nhớ suốt đời!
+          </div>
+        </div>
+      </article>
+
+      <nav class="pager" id="chapterPager"></nav>
+    </main>
+  </div>
+
+  <script src="rosetta.js"></script>
+</body>
+</html>

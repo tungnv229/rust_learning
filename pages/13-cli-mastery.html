@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chương 13: Cú pháp Sử dụng &amp; Xây dựng CLI | Python ↔ Rust</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="rosetta.css" />
+</head>
+<body data-page="ch13">
+
+  <header class="topbar">
+    <a class="brand" href="../python_to_rust_rosetta.html">
+      <span class="brand-badge">PY → RS</span>
+      <span class="brand-title">Python ↔ Rust Rosetta Manual</span>
+    </a>
+    <div class="topbar-right">
+      <div class="progress-pill">
+        <span id="globalProgressText">0/58 mục</span>
+        <div class="progress-track"><div class="progress-fill" id="globalProgressFill"></div></div>
+      </div>
+      <button class="btn" id="themeToggleBtn" type="button">Sáng / Tối</button>
+    </div>
+  </header>
+
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="sidebar-label">Tìm nhanh toàn sổ tay</div>
+      <div class="sidebar-search-wrap" id="sidebarSearchWrap"></div>
+      <div class="sidebar-label">Lộ trình 13 Chương</div>
+      <ul class="nav-list" id="sidebarNav"></ul>
+      <div id="pageTocWrap">
+        <div class="sidebar-label">Trong trang này</div>
+        <ul class="toc-list" id="pageToc"></ul>
+      </div>
+    </aside>
+
+    <main class="content-area">
+      <header class="chapter-header">
+        <div class="chapter-eyebrow">Chương 13 • Lệnh Terminal Hàng ngày &amp; Viết CLI Tool</div>
+        <h1>Làm chủ CLI trong Rust: Từ Câu lệnh `cargo` đến Xây dựng Công cụ Dòng lệnh</h1>
+        <p class="chapter-lead">
+          Chương này bao gồm cả <strong>2 mảng CLI</strong> bạn cần hàng ngày: (1) Toàn bộ cú pháp gõ lệnh <code>cargo</code>, <code>rustup</code>, <code>rustlings</code> trên Terminal, và (2) Cú pháp viết một phần mềm CLI chuyên nghiệp trong Rust (<code>clap</code> subcommands, đọc pipe <code>stdin</code>, gọi lệnh hệ thống <code>subprocess</code> và thanh tiến trình <code>tqdm</code>).
+        </p>
+      </header>
+
+      <section class="syntax-summary">
+        <div class="summary-bar">
+          <div>Bảng Tra Cứu Toàn Bộ Lệnh Terminal Hàng Ngày (`cargo` • `rustup` • `rustlings`)</div>
+          <span>16 câu lệnh sử dụng 99% thời gian</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Mục đích</th>
+                <th class="col-py">Lệnh bên Python (`uv` / `pip` / `pytest`)</th>
+                <th class="col-rs">Lệnh bên Rust (`cargo` / `rustup`)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Tạo project mới</strong></td>
+                <td><code class="py-pill">uv init my_app</code> / <code class="py-pill">uv init --lib my_lib</code></td>
+                <td><code class="rs-pill">cargo new my_app</code> / <code class="rs-pill">cargo new --lib my_lib</code></td>
+              </tr>
+              <tr>
+                <td><strong>Kiểm tra lỗi cực nhanh</strong></td>
+                <td><code class="py-pill">mypy . &amp;&amp; ruff check .</code></td>
+                <td><code class="rs-pill">cargo check</code> (nhanh gấp 3–5 lần <code>cargo build</code>!)</td>
+              </tr>
+              <tr>
+                <td><strong>Chạy kèm truyền tham số</strong></td>
+                <td><code class="py-pill">python main.py --port 8080 data.csv</code></td>
+                <td><code class="rs-pill">cargo run -- --port 8080 data.csv</code> (chú ý dấu <code>--</code>!)</td>
+              </tr>
+              <tr>
+                <td><strong>Chọn chạy 1 package trong Workspace</strong></td>
+                <td><code class="py-pill">uv run --package api_server ...</code></td>
+                <td><code class="rs-pill">cargo run -p mini_csv_stats</code></td>
+              </tr>
+              <tr>
+                <td><strong>Thêm / Xóa thư viện</strong></td>
+                <td><code class="py-pill">uv add serde</code> / <code class="py-pill">uv remove serde</code></td>
+                <td><code class="rs-pill">cargo add serde --features derive</code> / <code class="rs-pill">cargo remove serde</code></td>
+              </tr>
+              <tr>
+                <td><strong>Thêm thư viện chỉ dùng khi Test</strong></td>
+                <td><code class="py-pill">uv add --dev wiremock</code></td>
+                <td><code class="rs-pill">cargo add --dev wiremock</code></td>
+              </tr>
+              <tr>
+                <td><strong>Xem cây phụ thuộc thư viện</strong></td>
+                <td><code class="py-pill">uv tree</code> / <code class="py-pill">pipdeptree</code></td>
+                <td><code class="rs-pill">cargo tree</code> (kiểm tra trùng phiên bản: <code>cargo tree -d</code>)</td>
+              </tr>
+              <tr>
+                <td><strong>Chạy Test &amp; Hiện cả `println!`</strong></td>
+                <td><code class="py-pill">pytest -k parse -s</code></td>
+                <td><code class="rs-pill">cargo test parse -- --nocapture</code></td>
+              </tr>
+              <tr>
+                <td><strong>Chạy các bài Test đang `#[ignore]`</strong></td>
+                <td><code class="py-pill">pytest --runxfail</code></td>
+                <td><code class="rs-pill">cargo test -- --include-ignored</code></td>
+              </tr>
+              <tr>
+                <td><strong>Format code &amp; Tự sửa cảnh báo</strong></td>
+                <td><code class="py-pill">ruff format . &amp;&amp; ruff check --fix .</code></td>
+                <td><code class="rs-pill">cargo fmt</code> &amp; <code class="rs-pill">cargo clippy --fix</code></td>
+              </tr>
+              <tr>
+                <td><strong>Đọc tài liệu API của mọi thư viện Offline</strong></td>
+                <td>Phải lên mạng tìm ReadTheDocs</td>
+                <td><code class="rs-pill">cargo doc --no-deps --open</code> (mở web docs ngay trên máy!)</td>
+              </tr>
+              <tr>
+                <td><strong>Cài CLI toàn cục vào máy</strong></td>
+                <td><code class="py-pill">uv tool install ruff</code> / <code class="py-pill">pipx install ...</code></td>
+                <td><code class="rs-pill">cargo install cargo-watch</code> (lưu vào <code>~/.cargo/bin</code>)</td>
+              </tr>
+              <tr>
+                <td><strong>Cập nhật phiên bản Rust mới nhất</strong></td>
+                <td><code class="py-pill">uv python upgrade</code></td>
+                <td><code class="rs-pill">rustup update</code></td>
+              </tr>
+              <tr>
+                <td><strong>Mở sách The Rust Book Offline</strong></td>
+                <td>Không có sẵn</td>
+                <td><code class="rs-pill">rustup doc --book</code> (đọc trên máy bay không cần Wi-Fi!)</td>
+              </tr>
+              <tr>
+                <td><strong>Luyện bài tập Rustlings</strong></td>
+                <td>—</td>
+                <td><code class="rs-pill">cd rustlings &amp;&amp; rustlings</code> (phím <code>h</code> gợi ý, <code>l</code> danh sách)</td>
+              </tr>
+              <tr>
+                <td><strong>Dọn rác file biên dịch nặng ổ cứng</strong></td>
+                <td><code class="py-pill">rm -rf __pycache__ .pytest_cache</code></td>
+                <td><code class="rs-pill">cargo clean</code> (xóa toàn bộ thư mục <code>target/</code>)</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Lesson 1 -->
+      <article class="lesson-block" id="cargo-cli-flags">
+        <div class="lesson-top">
+          <div>
+            <h2>13.1 Cú pháp Dấu `--` Kép khi chạy `cargo run` và `cargo test`</h2>
+            <p class="lesson-explain">
+              Điểm dễ nhầm nhất khi mới gõ lệnh CLI trong Rust: nếu bạn gõ <code>cargo run --help</code>, nó sẽ in hướng dẫn của... chính thằng <code>cargo</code> chứ không phải chương trình của bạn! Bạn cần đặt dấu gạch ngang kép <strong><code>--</code></strong> ở giữa: mọi thứ đứng <em>trước</em> <code>--</code> là tham số cho Cargo, mọi thứ đứng <em>sau</em> <code>--</code> mới được truyền vào hàm <code>main()</code> của bạn!
+            </p>
+          </div>
+        </div>
+        <div class="code-compare">
+          <div class="code-col py">
+            <div class="code-header"><span>PYTHON CLI INVOCATION</span></div>
+            <pre><code># Truyền tham số thẳng sau tên file `.py`:
+python mini_csv.py data/events.csv --min-latency 50
+
+# Xem hướng dẫn `--help` của script:
+python mini_csv.py --help
+
+# Chạy 1 hàm test cụ thể và in stdout:
+pytest tests/test_csv.py -k test_summary -s</code></pre>
+          </div>
+          <div class="code-col rs">
+            <div class="code-header"><span>RUST (`TRƯỚC --` LÀ CỦA CARGO, `SAU --` LÀ CỦA APP BẠN)</span></div>
+            <pre><code># Truyền tham số vào chương trình của bạn khi đang dev:
+cargo run -p mini_csv_stats -- data/events.csv --min-latency 50
+
+# Xem `--help` của app bạn (KHÔNG phải `--help` của cargo!):
+cargo run -p my_cli -- --help
+
+# Chạy bản tối ưu tốc độ tối đa (--release đứng TRƯỚC dấu `--`):
+cargo run --release -- input.parquet --workers 8
+
+# Chạy test tên `test_summary` và hiện `println!` (`--nocapture` đứng SAU `--`):
+cargo test test_summary -- --nocapture --exact</code></pre>
+          </div>
+        </div>
+        <div class="lesson-notes">
+          <div class="note-card">
+            <span class="note-title">Khi đã build ra file binary rồi thì sao?</span>
+            Khi gọi trực tiếp file đã biên dịch <code>./target/release/my_cli --help</code> hoặc <code>./target/release/my_cli data.csv --workers 8</code> thì <strong>không cần dấu `--` nữa</strong> — dùng giống hệt lệnh <code>git</code>, <code>ls</code>, <code>docker</code> bình thường!
+          </div>
+          <div class="note-card warn">
+            <span class="note-title">Chạy thử các ví dụ mẫu trong thư mục `examples/`</span>
+            Nhiều dự án Rust đặt các script minh họa nhỏ trong <code>examples/demo_db.rs</code>. Để chạy file đó, bạn gõ: <code>cargo run --example demo_db</code>!
+          </div>
+        </div>
+      </article>
+
+      <!-- Lesson 2 -->
+      <article class="lesson-block" id="rustup-and-cargo-tools">
+        <div class="lesson-top">
+          <div>
+            <h2>13.2 Quản lý Toolchain với `rustup` &amp; Bộ Plugin `cargo-*` Nên Cài</h2>
+            <p class="lesson-explain">
+              <code>rustup</code> tương tự như <code>pyenv</code> / <code>uv python</code> giúp bạn quản lý các kênh trình biên dịch (<code>stable</code>, <code>beta</code>, <code>nightly</code>) và cài thêm mục tiêu biên dịch chéo (WebAssembly, Linux, iOS/Android).
+            </p>
+          </div>
+        </div>
+        <div class="code-compare">
+          <div class="code-col py">
+            <div class="code-header"><span>PYTHON TOOLING</span></div>
+            <pre><code># Xem phiên bản & danh sách môi trường:
+uv python list
+
+# Quét lỗ hổng bảo mật trong thư viện:
+pip-audit
+
+# Bung code macro / kiểm tra gói lỗi thời:
+uv pip list --outdated</code></pre>
+          </div>
+          <div class="code-col rs">
+            <div class="code-header"><span>RUSTUP &amp; CÁC PLUGIN CARGO ĐÁNG GIÁ NHẤT</span></div>
+            <pre><code># 1. Xem các toolchain & component đã cài trên máy:
+rustup show
+rustup component add rust-analyzer clippy rustfmt
+
+# 2. Cài thêm kênh `nightly` (chỉ dùng khi cần chạy Miri hoặc xem bung Macro):
+rustup toolchain install nightly
+
+# 3. Top 4 tiện ích mở rộng lệnh `cargo` cực hay cho công việc:
+cargo install cargo-watch   # `cargo watch -x check -x test`: tự chạy khi lưu file
+cargo install cargo-audit   # `cargo audit`: quét lỗ hổng CVE trong Cargo.lock
+cargo install cargo-expand  # `cargo expand`: xem code thật mà #[derive] sinh ra!
+cargo install sqlx-cli      # `sqlx migrate add init`: tạo & chạy DB migration</code></pre>
+          </div>
+        </div>
+        <div class="lesson-notes">
+          <div class="note-card">
+            <span class="note-title">`cargo expand` giúp hiểu bản chất phép thuật của Rust!</span>
+            Mỗi khi thắc mắc <code>#[derive(Debug, Serialize)]</code> hay <code>#[tokio::main]</code> thực chất viết ra đoạn code Rust nào bên dưới, chỉ cần gõ <code>cargo expand</code> là toàn bộ code sinh tự động hiện ra rõ mồn một!
+          </div>
+          <div class="note-card warn">
+            <span class="note-title">Cài binary nhanh gấp 20 lần không cần chờ compile với `cargo-binstall`</span>
+            Nếu cài <code>brew install cargo-binstall</code> trên Mac, từ lần sau bạn gõ <code>cargo binstall sqlx-cli cargo-watch</code> nó sẽ tải thẳng bản biên dịch sẵn trong <strong>2 giây</strong> thay vì ngồi chờ máy tự build!
+          </div>
+        </div>
+      </article>
+
+      <!-- Lesson 3 -->
+      <article class="lesson-block" id="stdin-stdout-pipes">
+        <div class="lesson-top">
+          <div>
+            <h2>13.3 Đọc Tham số Nhẹ (`env::args`) &amp; Nối Ống Lệnh Unix (`stdin` / `stdout` Pipe)</h2>
+            <p class="lesson-explain">
+              Một công cụ xử lý Data trên CLI chuẩn Unix phải làm việc tốt khi nối ống lệnh kiểu <code>zcat access.log.gz | ./my-filter 500 &gt; errors.jsonl</code>. Sử dụng <code>BufReader</code> và <code>BufWriter</code> giúp đọc/ghi hàng triệu dòng trên Terminal nhanh gấp hàng chục lần gọi `println!` từng dòng lẻ!
+            </p>
+          </div>
+        </div>
+        <div class="code-compare">
+          <div class="code-col py">
+            <div class="code-header"><span>PYTHON (`sys.argv` &amp; `sys.stdin`)</span></div>
+            <pre><code>import sys
+
+keyword = sys.argv[1] if len(sys.argv) > 1 else "ERROR"
+
+# Đọc từng dòng từ ống pipe stdin và in ra stdout:
+for line in sys.stdin:
+    if keyword in line:
+        sys.stdout.write(line)</code></pre>
+          </div>
+          <div class="code-col rs">
+            <div class="code-header"><span>RUST (`env::args` + BUFFERED STDIN/STDOUT TỐC ĐỘ CAO)</span></div>
+            <pre><code>use std::env;
+use std::io::{self, BufRead, BufWriter, Write};
+
+fn main() -> io::Result<()> {
+    // `args().nth(0)` là tên chương trình, `.nth(1)` là tham số đầu tiên:
+    let keyword = env::args().nth(1).unwrap_or_else(|| "ERROR".to_string());
+
+    let stdin = io::stdin().lock();
+    // Bọc `BufWriter` gom bộ đệm 8KB trước khi xuất ra màn hình -> nhanh gấp ~15 lần!
+    let mut stdout = BufWriter::new(io::stdout().lock());
+
+    for line in stdin.lines() {
+        let line = line?;
+        if line.contains(&keyword) {
+            writeln!(stdout, "{line}")?;
+        }
+    }
+    stdout.flush()
+}</code></pre>
+          </div>
+        </div>
+        <div class="lesson-notes">
+          <div class="note-card">
+            <span class="note-title">Tách rõ kênh dữ liệu (`stdout`) và kênh thông báo/lỗi (`stderr`)!</span>
+            Khi viết công cụ Data CLI, dữ liệu kết quả (JSON/CSV) in bằng <code>writeln!(stdout, ...)</code> / <code>println!</code>; còn mọi câu thông báo tiến độ hay lỗi phải in ra <code>eprintln!("Đang xử lý...")</code> để không làm bẩn file khi người dùng gõ <code>./my-tool &gt; out.json</code>!
+          </div>
+          <div class="note-card warn">
+            <span class="note-title">Vì sao dùng `writeln!(stdout, ...)?` tốt hơn `println!` khi chạy pipe `| head`?</span>
+            Nếu người dùng gõ <code>./my-tool | head -n 5</code>, sau dòng thứ 5 lệnh `head` đóng ống đọc lại: <code>println!</code> mặc định sẽ panic báo lỗi, trong khi <code>writeln!(stdout, ...)?</code> trả về <code>Err</code> để hàm <code>main</code> kết thúc êm ái!
+          </div>
+        </div>
+      </article>
+
+      <!-- Lesson 4 -->
+      <article class="lesson-block" id="clap-subcommands">
+        <div class="lesson-top">
+          <div>
+            <h2>13.4 Viết CLI Đa Lệnh Con chuyên nghiệp như `uv` / `docker` với `clap`</h2>
+            <p class="lesson-explain">
+              Khi công cụ của bạn có nhiều chức năng (ví dụ <code>data-cli ingest --file a.csv</code>, <code>data-cli serve --port 8080</code>, <code>data-cli export --format parquet</code>), kết hợp <code>Parser</code> + <code>Subcommand</code> + <code>ValueEnum</code> của crate <strong><code>clap</code></strong> là tiêu chuẩn tuyệt đối trong thế giới Rust.
+            </p>
+          </div>
+        </div>
+        <div class="code-compare">
+          <div class="code-col py">
+            <div class="code-header"><span>PYTHON (`typer` SUBCOMMANDS)</span></div>
+            <pre><code>import typer
+from enum import Enum
+
+app = typer.Typer()
+
+class OutFormat(str, Enum):
+    json = "json"
+    parquet = "parquet"
+
+@app.command()
+def ingest(path: str, batch_size: int = 1000) -> None:
+    print(f"Ingesting {path} ({batch_size})")
+
+@app.command()
+def export(fmt: OutFormat = OutFormat.parquet) -> None:
+    print(f"Exporting as {fmt}")
+
+if __name__ == "__main__":
+    app()</code></pre>
+          </div>
+          <div class="code-col rs">
+            <div class="code-header"><span>RUST (`cargo add clap --features derive,env`)</span></div>
+            <pre><code>use clap::{Parser, Subcommand, ValueEnum};
+use std::path::PathBuf;
+
+/// Công cụ quản lý Pipeline Dữ liệu &amp; API
+#[derive(Parser, Debug)]
+#[command(name = "data-cli", version, about)]
+struct Cli {
+    /// Bật chế độ in log chi tiết (-v, -vv, -vvv)
+    #[arg(short, long, action = clap::ArgAction::Count, global = true)]
+    verbose: u8,
+
+    #[command(subcommand)]
+    command: Commands,
+}
+
+#[derive(Subcommand, Debug)]
+enum Commands {
+    /// Nạp file CSV/JSONL vào hệ thống
+    Ingest {
+        #[arg(short, long)]
+        path: PathBuf,
+
+        /// Tự động đọc từ biến môi trường BATCH_SIZE nếu không truyền cờ!
+        #[arg(short, long, env = "BATCH_SIZE", default_value_t = 1000)]
+        batch_size: usize,
+    },
+    /// Xuất dữ liệu ra định dạng chuẩn
+    Export {
+        #[arg(short, long, value_enum, default_value_t = OutFormat::Parquet)]
+        format: OutFormat,
+    },
+}
+
+#[derive(ValueEnum, Clone, Debug)]
+enum OutFormat { Json, Parquet, Csv }
+
+fn main() {
+    let cli = Cli::parse();
+    match cli.command {
+        Commands::Ingest { path, batch_size } => {
+            println!("Ingesting {} (batch={batch_size})", path.display());
+        }
+        Commands::Export { format } => {
+            println!("Exporting as {format:?}");
+        }
+    }
+}</code></pre>
+          </div>
+        </div>
+        <div class="lesson-notes">
+          <div class="note-card">
+            <span class="note-title">Những dòng `/// Comment` biến thẳng thành tài liệu `--help`!</span>
+            Clap tự động đọc các chú thích <code>///</code> phía trên từng trường/biến thể để dựng màn hình <code>data-cli --help</code> và <code>data-cli ingest --help</code> có căn lề, màu sắc và danh sách lựa chọn <code>[possible values: json, parquet, csv]</code> cực đẹp!
+          </div>
+          <div class="note-card warn">
+            <span class="note-title">Thuộc tính `env = "BATCH_SIZE"` siêu lợi hại cho Docker / K8s</span>
+            Khi bật feature <code>env</code> của <code>clap</code>, công cụ của bạn vừa nhận tham số qua cờ <code>--batch-size 5000</code>, vừa tự động fallback đọc biến môi trường <code>BATCH_SIZE=5000</code> mà không cần viết thêm dòng code đọc env nào!
+          </div>
+        </div>
+      </article>
+
+      <!-- Lesson 5 -->
+      <article class="lesson-block" id="subprocess-command">
+        <div class="lesson-top">
+          <div>
+            <h2>13.5 Gọi Lệnh Shell / Tiến trình Con: `subprocess.run` sang `std::process::Command`</h2>
+            <p class="lesson-explain">
+              Khi viết công cụ tự động hóa DevOps hoặc gọi <code>git</code>, <code>docker</code>, <code>ffmpeg</code>, hay thậm chí gọi một script Python từ bên trong Rust, thư viện chuẩn cung cấp sẵn <code>std::process::Command</code> an toàn không bao giờ dính lỗi Shell Injection!
+            </p>
+          </div>
+        </div>
+        <div class="code-compare">
+          <div class="code-col py">
+            <div class="code-header"><span>PYTHON (`subprocess.run`)</span></div>
+            <pre><code>import subprocess
+
+res = subprocess.run(
+    ["git", "rev-parse", "--short", "HEAD"],
+    capture_output=True,
+    text=True,
+    check=True,
+)
+commit_hash = res.stdout.strip()</code></pre>
+          </div>
+          <div class="code-col rs">
+            <div class="code-header"><span>RUST (`std::process::Command`)</span></div>
+            <pre><code>use std::process::Command;
+
+fn current_git_commit() -> anyhow::Result<String> {
+    let output = Command::new("git")
+        .args(["rev-parse", "--short", "HEAD"])
+        .output()?; // Chạy và thu toàn bộ stdout + stderr + mã thoát
+
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        anyhow::bail!("Lệnh git thất bại ({}): {}", output.status, stderr.trim());
+    }
+
+    let hash = String::from_utf8(output.stdout)?.trim().to_string();
+    Ok(hash)
+}</code></pre>
+          </div>
+        </div>
+        <div class="lesson-notes">
+          <div class="note-card">
+            <span class="note-title">Phân biệt `.output()` vs `.status()` vs `.spawn()`</span>
+            • <code>.output()</code>: Thu gom chữ in ra vào bộ nhớ để code bạn đọc xử lý.<br/>
+            • <code>.status()</code>: Cho lệnh con in trực tiếp màu sắc lên màn hình Terminal của user và chỉ chờ lấy mã kết thúc.<br/>
+            • <code>.spawn()</code>: Khởi chạy ngầm ở hậu cảnh rồi làm việc khác song song!
+          </div>
+          <div class="note-card warn">
+            <span class="note-title">Trong hàm Async Tokio thì dùng `tokio::process::Command`</span>
+            Nếu đang ở bên trong một route API hoặc async worker của Tokio, hãy đổi sang <code>tokio::process::Command::new(...).output().await?</code> để không làm nghẽn luồng mạng trong lúc chờ tiến trình con chạy.
+          </div>
+        </div>
+      </article>
+
+      <!-- Lesson 6 -->
+      <article class="lesson-block" id="indicatif-progress-tui">
+        <div class="lesson-top">
+          <div>
+            <h2>13.6 Giao diện CLI Đẹp như `uv`: Thanh tiến trình `indicatif` (`tqdm`) &amp; Hỏi đáp `dialoguer`</h2>
+            <p class="lesson-explain">
+              Bên Python bạn có <code>tqdm</code> để vẽ thanh phần trăm chạy ETL và <code>rich</code> / <code>questionary</code> để tạo menu chọn tương tác. Bên Rust, cặp đôi <strong><code>indicatif</code></strong> + <strong><code>dialoguer</code></strong> (chính là thư viện đứng sau vẻ mượt mà của <code>uv</code> và <code>rustlings</code>!) cực kỳ dễ dùng và thậm chí cập nhật mượt trên cả vòng lặp đa luồng `rayon`!
+            </p>
+          </div>
+        </div>
+        <div class="code-compare">
+          <div class="code-col py">
+            <div class="code-header"><span>PYTHON (`tqdm` PROGRESS BAR)</span></div>
+            <pre><code>from tqdm import tqdm
+
+for item in tqdm(dataset, desc="Đang xử lý"):
+    process(item)</code></pre>
+          </div>
+          <div class="code-col rs">
+            <div class="code-header"><span>RUST (`indicatif` + KẾT HỢP ĐA LUỒNG `rayon`!)</span></div>
+            <pre><code>use indicatif::{ParallelProgressIterator, ProgressBar, ProgressStyle};
+use rayon::prelude::*;
+
+let style = ProgressStyle::with_template(
+    "{spinner:.green} [{elapsed_precise}] [{bar:40.orange/black}] {pos}/{len} ({eta})"
+)?;
+
+let pb = ProgressBar::new(dataset.len() as u64).with_style(style);
+
+// Chỉ cần gắn `.progress_with(pb)` vào giữa chuỗi `.par_iter()` của Rayon!
+let results: Vec<_> = dataset
+    .par_iter()
+    .progress_with(pb)
+    .map(|item| process(item))
+    .collect();</code></pre>
+          </div>
+        </div>
+        <div class="lesson-notes">
+          <div class="note-card">
+            <span class="note-title">Muốn làm hẳn Dashboard toàn màn hình trong Terminal (như `htop` / `lazygit`)?</span>
+            Khi bạn muốn hiển thị biểu đồ realtime độ trễ API hoặc bảng dữ liệu cuộn được ngay trong Terminal, hãy dùng crate <strong><code>ratatui</code></strong> (thư viện viết chính giao diện bài tập <code>rustlings</code> bạn vừa cài!).
+          </div>
+          <div class="note-card warn">
+            <span class="note-title">Tự tắt màu &amp; thanh tiến trình khi xuất ra file hoặc chạy trên CI</span>
+            <code>indicatif</code> và crate tô màu chữ <code>owo-colors</code> / <code>console</code> tự động nhận biết khi <code>stdout</code> không phải màn hình người dùng (ví dụ đang bị redirect vào file log trên server) để tắt mã màu ANSI, giữ file log sạch sẽ!
+          </div>
+        </div>
+      </article>
+
+      <nav class="pager" id="chapterPager"></nav>
+    </main>
+  </div>
+
+  <script src="rosetta.js"></script>
+</body>
+</html>

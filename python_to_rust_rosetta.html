@@ -18,7 +18,7 @@
     </a>
     <div class="topbar-right">
       <div class="progress-pill">
-        <span id="globalProgressText">0/52 mục</span>
+        <span id="globalProgressText">0/73 mục</span>
         <div class="progress-track"><div class="progress-fill" id="globalProgressFill"></div></div>
       </div>
       <button class="btn" id="themeToggleBtn" type="button">Sáng / Tối</button>
@@ -40,7 +40,7 @@
         <div class="chapter-eyebrow">Sổ tay Chuyển đổi Tư duy • Học từng phần dễ hiểu</div>
         <h1>Từ Python sang Rust theo từng Chương Cú pháp</h1>
         <p class="chapter-lead">
-          Tài liệu được chia thành <strong>12 chương độc lập (52 chủ đề thực chiến)</strong> bao trọn từ cú pháp cơ bản, OOP, xử lý lỗi, kết nối Database (Postgres, Redis, DuckDB), đến cách khởi tạo cấu trúc Project mới, đóng gói Docker 25MB và Deploy lên Server Linux. Nhấn phím <code>/</code> để tìm nhanh bất kỳ chủ đề nào ở thanh bên trái.
+          Bộ sổ tay hoàn chỉnh gồm <strong>16 chương độc lập (73 chủ đề thực chiến)</strong> đưa bạn đi trọn vẹn từ cú pháp cơ bản, Ownership, Lifetimes, OOP, Database, Bảo mật JWT, S3/Kafka, CLI, Deploy Server đến Cẩm nang sửa lỗi Compiler &amp; tối ưu Benchmark đạt chuẩn Hero. Nhấn phím <code>/</code> để tìm nhanh bất kỳ chủ đề nào!
         </p>
       </header>
 
@@ -211,6 +211,62 @@
             <span class="mini-tag">Mac → Linux musl</span>
             <span class="mini-tag">systemd / Caddy</span>
             <span class="mini-tag">GitHub Actions</span>
+          </div>
+        </a>
+
+        <a class="chapter-card" href="pages/13-cli-mastery.html">
+          <div>
+            <div class="chapter-card-num">CHƯƠNG 13 • <span data-chapter-progress="ch13">0/6 đã hiểu</span></div>
+            <h3>Cú pháp Sử dụng &amp; Xây dựng CLI</h3>
+            <p>Trọn bộ câu lệnh Terminal (<code>cargo</code>, <code>rustup</code>, <code>rustlings</code>, dấu <code>--</code>) và cách viết ứng dụng CLI chuyên nghiệp (<code>clap</code> subcommands, Unix pipe <code>stdin</code>, <code>Command</code>, <code>indicatif</code>).</p>
+          </div>
+          <div class="tag-row">
+            <span class="mini-tag">cargo / rustup</span>
+            <span class="mini-tag">clap subcommand</span>
+            <span class="mini-tag">stdin / pipe</span>
+            <span class="mini-tag">subprocess / tqdm</span>
+          </div>
+        </a>
+
+        <a class="chapter-card" href="pages/14-lifetimes-concurrency.html">
+          <div>
+            <div class="chapter-card-num">CHƯƠNG 14 • <span data-chapter-progress="ch14">0/5 đã hiểu</span></div>
+            <h3>Lifetimes `'a`, Smart Pointers &amp; Concurrency</h3>
+            <p>Vượt qua ngọn núi khó nhất của Rust: bản chất ký hiệu <code>'a</code> và <code>'static</code>, tối ưu ETL với <code>Cow&lt;'a, str&gt;</code>, cache đa luồng <code>DashMap</code>, hàng đợi <code>mpsc</code> &amp; <code>tokio::select!</code>.</p>
+          </div>
+          <div class="tag-row">
+            <span class="mini-tag">Lifetime 'a</span>
+            <span class="mini-tag">Cow / Box / Arc</span>
+            <span class="mini-tag">DashMap Cache</span>
+            <span class="mini-tag">mpsc &amp; select!</span>
+          </div>
+        </a>
+
+        <a class="chapter-card" href="pages/15-api-security-streaming.html">
+          <div>
+            <div class="chapter-card-num">CHƯƠNG 15 • <span data-chapter-progress="ch15">0/5 đã hiểu</span></div>
+            <h3>API Auth (JWT), Streaming, S3 &amp; Kafka</h3>
+            <p>Chuẩn hóa <code>AppError -&gt; IntoResponse</code>, xác thực JWT (thay <code>FastAPI Depends</code>), CORS/Limits, trả luồng SSE realtime, đọc/ghi S3 Parquet (<code>object_store</code>) &amp; Kafka.</p>
+          </div>
+          <div class="tag-row">
+            <span class="mini-tag">AppError JSON</span>
+            <span class="mini-tag">JWT Extractor</span>
+            <span class="mini-tag">SSE &amp; S3</span>
+            <span class="mini-tag">Kafka rdkafka</span>
+          </div>
+        </a>
+
+        <a class="chapter-card" href="pages/16-compiler-errors-hero.html">
+          <div>
+            <div class="chapter-card-num">CHƯƠNG 16 • <span data-chapter-progress="ch16">0/5 đã hiểu</span></div>
+            <h3>Sửa lỗi Compiler, Benchmark &amp; Chuẩn Hero</h3>
+            <p>Công thức hóa giải 5 mã lỗi đỏ kinh điển (<code>E0382</code>, <code>E0502</code>, <code>!Send</code> qua <code>.await</code>), viết <code>macro_rules!</code>, đo <code>criterion</code>, Flamegraph &amp; Checklist 4 cấp Zero → Hero.</p>
+          </div>
+          <div class="tag-row">
+            <span class="mini-tag">Fix E0502 / !Send</span>
+            <span class="mini-tag">macro_rules!</span>
+            <span class="mini-tag">criterion bench</span>
+            <span class="mini-tag">Hero Checklist</span>
           </div>
         </a>
       </section>

@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chương 14: Lifetimes, Smart Pointers &amp; Concurrency | Python ↔ Rust</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="rosetta.css" />
+</head>
+<body data-page="ch14">
+
+  <header class="topbar">
+    <a class="brand" href="../python_to_rust_rosetta.html">
+      <span class="brand-badge">PY → RS</span>
+      <span class="brand-title">Python ↔ Rust Rosetta Manual</span>
+    </a>
+    <div class="topbar-right">
+      <div class="progress-pill">
+        <span id="globalProgressText">0/73 mục</span>
+        <div class="progress-track"><div class="progress-fill" id="globalProgressFill"></div></div>
+      </div>
+      <button class="btn" id="themeToggleBtn" type="button">Sáng / Tối</button>
+    </div>
+  </header>
+
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="sidebar-label">Tìm nhanh toàn sổ tay</div>
+      <div class="sidebar-search-wrap" id="sidebarSearchWrap"></div>
+      <div class="sidebar-label">Lộ trình 16 Chương</div>
+      <ul class="nav-list" id="sidebarNav"></ul>
+      <div id="pageTocWrap">
+        <div class="sidebar-label">Trong trang này</div>
+        <ul class="toc-list" id="pageToc"></ul>
+      </div>
+    </aside>
+
+    <main class="content-area">
+      <header class="chapter-header">
+        <div class="chapter-eyebrow">Chương 14 • Bước chuyển từ Junior lên Senior Rust</div>
+        <h1>Lifetimes `'a`, Smart Pointers &amp; Đa luồng Nâng cao</h1>
+        <p class="chapter-lead">
+          Đây chính là chương lấp đầy khoảng trống lớn nhất giữa người "biết cú pháp cơ bản" và người "làm chủ bộ nhớ &amp; hệ thống tải cao": hiểu thấu ký hiệu <code>'a</code>, chọn đúng Smart Pointer (<code>Box</code>, <code>Arc</code>, <code>Cow</code>) và chia sẻ dữ liệu giữa hàng nghìn luồng an toàn tuyệt đối.
+        </p>
+      </header>
+
+      <section class="syntax-summary">
+        <div class="summary-bar">
+          <div>Bảng Chọn Nhanh Smart Pointer &amp; Công cụ Đồng bộ trong Rust</div>
+          <span>Nhìn đúng bài toán — chọn đúng hộp bọc</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th class="col-rs">Kiểu bọc (Wrapper)</th>
+                <th>Chi phí &amp; Đa luồng</th>
+                <th>Khi nào dùng trong API &amp; Data?</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code class="rs-pill">Box&lt;T&gt;</code></td>
+                <td>1 chủ sở hữu trên Heap, đi đa luồng được.</td>
+                <td>Đặt struct quá lớn lên Heap, kiểu đệ quy (AST/Tree), hoặc bọc <code>Box&lt;dyn Trait&gt;</code>.</td>
+              </tr>
+              <tr>
+                <td><code class="rs-pill">Cow&lt;'a, str&gt;</code></td>
+                <td>Mượn <code>&amp;str</code> nếu không sửa; chỉ cấp phát <code>String</code> khi phải sửa!</td>
+                <td><strong>Siêu vũ khí làm sạch Data</strong> (95% dòng dữ liệu sạch không tốn 1 byte cấp phát!).</td>
+              </tr>
+              <tr>
+                <td><code class="rs-pill">Arc&lt;T&gt;</code></td>
+                <td>Chia sẻ quyền sở hữu CHỈ ĐỌC giữa nhiều thread.</td>
+                <td>Chia sẻ Config, ML Model weights, hoặc Service khắp các route của <code>axum</code>.</td>
+              </tr>
+              <tr>
+                <td><code class="rs-pill">Arc&lt;RwLock&lt;T&gt;&gt;</code></td>
+                <td>Nhiều thread đọc cùng lúc, 1 thread ghi cập nhật.</td>
+                <td>Bảng cấu hình nóng (feature flags) đọc 99%, lâu lâu mới cập nhật 1 lần.</td>
+              </tr>
+              <tr>
+                <td><code class="rs-pill">DashMap&lt;K, V&gt;</code></td>
+                <td>Concurrent HashMap chia phân vùng khóa (sharded locks).</td>
+                <td><strong>In-memory Cache / Rate Limiter tốc độ cực cao</strong> ngay trong RAM của API Server!</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Lesson 1 -->
+      <article class="lesson-block" id="lifetimes-explained">
+        <div class="lesson-top">
+          <div>
+            <h2>14.1 Giải mã Ký hiệu Lifetime `'a` trong 3 phút (Không hề đáng sợ!)</h2>
+            <p class="lesson-explain">
+              Hiểu lầm lớn nhất: <em>"Viết <code>'a</code> giúp biến sống lâu hơn"</em> — <strong>SAI!</strong> Ký hiệu <code>'a</code> không thay đổi một mili-giây tuổi thọ nào của biến lúc chạy. Nó chỉ là nhãn đánh dấu giúp trình biên dịch biết <strong>tham chiếu trả về được cắt ra từ tham số đầu vào nào</strong> để đảm bảo dữ liệu gốc chưa bị hủy!
+            </p>
+          </div>
+        </div>
+        <div class="code-compare">
+          <div class="code-col py">
+            <div class="code-header"><span>PYTHON (GC GIỮ ĐỐI TƯỢNG SỐNG TỰ ĐỘNG)</span></div>
+            <pre><code>def pick_longer(a: str, b: str) -> str:
+    return a if len(a) >= len(b) else b</code></pre>
+          </div>
+          <div class="code-col rs">
+            <div class="code-header"><span>RUST (GẮN NHÃN `'a` LIÊN KẾT ĐẦU VÀO VÀ ĐẦU RA)</span></div>
+            <pre><code>// Đọc bằng tiếng Việt: "Kết quả trả về có thể là `a` hoặc `b`,
+// nên kết quả chỉ hợp lệ chừng nào CẢ `a` LẪN `b` còn sống!"
+fn pick_longer<'a>(a: &'a str, b: &'a str) -> &'a str {
+    if a.len() >= b.len() { a } else { b }
+}
+
+// Còn khi chỉ có 1 tham số tham chiếu đầu vào, Rust TỰ SUY DIỄN (Lifetime Elision),
+// bạn KHÔNG CẦN gõ `'a`:
+fn first_token(line: &str) -> &str {
+    line.split_whitespace().next().unwrap_or("")
+}</code></pre>
+          </div>
+        </div>
+        <div class="lesson-notes">
+          <div class="note-card">
+            <span class="note-title">Khi nào bạn thực sự phải tự gõ `'a` trên hàm?</span>
+            Chỉ khi hàm <strong>trả về một tham chiếu <code>&amp;...</code></strong> VÀ có <strong>từ 2 tham chiếu đầu vào trở lên</strong> khiến trình biên dịch không đoán được đầu ra mượn từ tham số thứ nhất hay thứ hai!
+          </div>
+          <div class="note-card warn">
+            <span class="note-title">Lỗi kinh điển: Trả về tham chiếu tới biến cục bộ vừa tạo trong hàm</span>
+            <code>fn bad() -&gt; &amp;str { let s = String::from("hi"); &amp;s }</code> — luôn bị cấm vì <code>s</code> bị giải phóng ngay cuối hàm! Cách sửa đúng 100%: trả về quyền sở hữu <code>fn good() -&gt; String { String::from("hi") }</code>.
+          </div>
+        </div>
+      </article>
+
+      <!-- Lesson 2 -->
+      <article class="lesson-block" id="struct-lifetimes-static">
+        <div class="lesson-top">
+          <div>
+            <h2>14.2 Struct giữ Tham chiếu (`Record&lt;'a&gt;`) &amp; Ý nghĩa của `'static`</h2>
+            <p class="lesson-explain">
+              Trong mini-project Tuần 1 (<code>mini_csv_stats</code>), bạn đã thấy <code>pub struct MetricRecord&lt;'a&gt;</code>. Khi một struct không tự sở hữu <code>String</code> mà giữ lát cắt <code>&amp;'a str</code> mượn từ bộ đệm file gốc, nhãn <code>'a</code> cam kết rằng: <strong>struct này không được phép sống lâu hơn bộ đệm file gốc đó</strong>.
+            </p>
+          </div>
+        </div>
+        <div class="code-compare">
+          <div class="code-col py">
+            <div class="code-header"><span>PYTHON</span></div>
+            <pre><code>APP_VERSION: str = "1.0.0" # Hằng toàn cục sống suốt chương trình</code></pre>
+          </div>
+          <div class="code-col rs">
+            <div class="code-header"><span>RUST (`'a` TRÊN STRUCT VS `'static`)</span></div>
+            <pre><code>// 1. Struct Zero-Copy mượn vùng nhớ `'a` từ bên ngoài:
+pub struct LogView<'a> {
+    pub level: &'a str,
+    pub msg: &'a str,
+}
+
+// 2. `'static` có 2 ngữ cảnh rất hay gặp trong API/Async:
+// a) `&'static str`: chuỗi nhúng cứng ngay trong file binary, sống mãi mãi:
+const APP_VERSION: &'static str = "1.0.0";
+
+// b) Ràng buộc `T: 'static` (ví dụ trong `tokio::spawn`):
+// Nghĩa là kiểu `T` tự sở hữu dữ liệu của nó (như `String`, `Vec`, `Arc<T>`),
+// KHÔNG chứa tham chiếu tạm thời `&'a` có nguy cơ hết hạn giữa chừng!</code></pre>
+          </div>
+        </div>
+        <div class="lesson-notes">
+          <div class="note-card">
+            <span class="note-title">Giải mã lỗi khi dùng `tokio::spawn`</span>
+            Nếu truyền <code>&amp;str</code> vào <code>tokio::spawn(async move { ... })</code>, trình biên dịch báo cần <code>'static</code>. Bạn chỉ cần <code>.to_string()</code> hoặc bọc trong <code>Arc&lt;str&gt;</code> trước khi đưa vào <code>spawn</code> là xong!
+          </div>
+          <div class="note-card warn">
+            <span class="note-title">Đừng tự làm khổ mình với `'a` khi không cần thiết!</span>
+            Ở tầng API Request/Response hoặc DB Model, dùng <code>String</code> tốn thêm vài nano-giây nhưng code cực kỳ đơn giản. Chỉ dùng <code>struct Record&lt;'a&gt;</code> trong vòng lặp nóng parse hàng triệu dòng/giây!
+          </div>
+        </div>
+      </article>
+
+      <!-- Lesson 3 -->
+      <article class="lesson-block" id="cow-clone-on-write">
+        <div class="lesson-top">
+          <div>
+            <h2>14.3 Vũ khí Tối ưu Data ETL: `Cow&lt;'a, str&gt;` (Chỉ cấp phát RAM khi dữ liệu bẩn!)</h2>
+            <p class="lesson-explain">
+              Giả sử bạn viết hàm chuẩn hóa 10 triệu số điện thoại hoặc URL: 98% dữ liệu đầu vào đã sạch sẵn, chỉ 2% dính khoảng trắng thừa hoặc ký tự lạ cần sửa. Nếu trả về <code>String</code>, bạn phải cấp phát Heap oan uổng cho cả 98% dòng sạch! <code>std::borrow::Cow</code> (Clone-on-Write) giải quyết bài toán này một cách thiên tài.
+            </p>
+          </div>
+        </div>
+        <div class="code-compare">
+          <div class="code-col py">
+            <div class="code-header"><span>PYTHON</span></div>
+            <pre><code>def sanitize_path(raw: str) -> str:
+    if "//" in raw:
+        return raw.replace("//", "/")
+    return raw</code></pre>
+          </div>
+          <div class="code-col rs">
+            <div class="code-header"><span>RUST (`Cow<'_, str>`: MƯỢN NẾU SẠCH, TẠO MỚI NẾU BẨN!)</span></div>
+            <pre><code>use std::borrow::Cow;
+
+pub fn sanitize_path(raw: &str) -> Cow<'_, str> {
+    if raw.contains("//") {
+        // Trường hợp hiếm (2%): Cấp phát `String` mới đã sửa -> `Cow::Owned`
+        Cow::Owned(raw.replace("//", "/"))
+    } else {
+        // Trường hợp phổ biến (98%): Trả thẳng `&str` gốc (0 byte RAM!) -> `Cow::Borrowed`
+        Cow::Borrowed(raw)
+    }
+}</code></pre>
+          </div>
+        </div>
+        <div class="lesson-notes">
+          <div class="note-card">
+            <span class="note-title">`Cow&lt;'_, str&gt;` dùng y hệt như `&amp;str`!</span>
+            Nhờ cài sẵn trait <code>Deref&lt;Target = str&gt;</code>, người nhận kết quả <code>let p = sanitize_path(input);</code> có thể truyền <code>&amp;p</code> vào mọi hàm nhận <code>&amp;str</code> mà không cần quan tâm bên trong đang là <code>Borrowed</code> hay <code>Owned</code>!
+          </div>
+          <div class="note-card warn">
+            <span class="note-title">Cũng có sẵn trong thư viện chuẩn: `String::from_utf8_lossy`</span>
+            Hàm <code>String::from_utf8_lossy(bytes)</code> chính là trả về <code>Cow&lt;'_, str&gt;</code>: nếu mảng byte đã chuẩn UTF-8 thì 0 copy, chỉ khi gặp byte lỗi mới tạo chuỗi thay bằng ký tự <code></code>!
+          </div>
+        </div>
+      </article>
+
+      <!-- Lesson 4 -->
+      <article class="lesson-block" id="shared-state-dashmap">
+        <div class="lesson-top">
+          <div>
+            <h2>14.4 Chia sẻ Cache Đa Luồng trong API: `Arc&lt;RwLock&gt;` &amp; `DashMap`</h2>
+            <p class="lesson-explain">
+              Bên Python (FastAPI), một biến dict toàn cục <code>CACHE = {}</code> chỉ lưu được trong 1 process worker lẻ. Bên Rust, toàn bộ các nhân CPU chạy chung 1 vùng nhớ nên bạn có thể dựng một lớp Cache nội bộ tốc độ nano-giây bằng <strong><code>DashMap</code></strong> (hoặc <code>moka</code> cho cache tự hết hạn TTL/LRU)!
+            </p>
+          </div>
+        </div>
+        <div class="code-compare">
+          <div class="code-col py">
+            <div class="code-header"><span>PYTHON (IN-MEMORY CACHE TRONG 1 PROCESS)</span></div>
+            <pre><code>from cachetools import TTLCache
+
+# Mỗi Gunicorn worker giữ 1 bản cache riêng -> tốn RAM gấp N lần:
+token_cache: TTLCache[str, int] = TTLCache(maxsize=10_000, ttl=60)</code></pre>
+          </div>
+          <div class="code-col rs">
+            <div class="code-header"><span>RUST (`DashMap` HOẶC `moka::future::Cache` DÙNG CHUNG MỌI CPU)</span></div>
+            <pre><code>use dashmap::DashMap;
+use std::sync::Arc;
+
+#[derive(Clone)]
+pub struct AppState {
+    // Chia sẻ bảng băm đa luồng không nghẽn cổ chai cho toàn bộ API Server:
+    pub active_sessions: Arc<DashMap<String, i64>>,
+}
+
+// Đọc/ghi trực tiếp từ nhiều thread cùng lúc cực gọn:
+// state.active_sessions.insert(session_id, user_id);
+// if let Some(uid) = state.active_sessions.get(&session_id) { ... }</code></pre>
+          </div>
+        </div>
+        <div class="lesson-notes">
+          <div class="note-card">
+            <span class="note-title">Cần Cache có sẵn TTL hết hạn &amp; chống Cache Stampede?</span>
+            Dùng crate <strong><code>moka</code></strong> (viết phỏng theo thư viện Caffeine trứ danh của Java): <code>Cache::builder().max_capacity(10_000).time_to_live(Duration::from_secs(60)).build()</code>!
+          </div>
+          <div class="note-card warn">
+            <span class="note-title">Cạm bẫy kinh điển: KHÔNG giữ `MutexGuard` / `DashMap Ref` băng qua dấu `.await`!</span>
+            Luôn copy/lấy xong giá trị ra biến thường rồi nhả khóa <strong>trước khi</strong> gọi câu lệnh <code>.await</code> tiếp theo để tránh gây Deadlock giữa các luồng Tokio!
+          </div>
+        </div>
+      </article>
+
+      <!-- Lesson 5 -->
+      <article class="lesson-block" id="channels-and-select">
+        <div class="lesson-top">
+          <div>
+            <h2>14.5 Điều phối Bất đồng bộ: Hàng đợi `mpsc` &amp; Đua Tác vụ `tokio::select!`</h2>
+            <p class="lesson-explain">
+              Hai mẫu async nâng cao bạn chắc chắn sẽ dùng khi viết Data Ingestion API: (1) <strong>Bounded Channel (`tokio::sync::mpsc`)</strong> để API trả lời <code>202 Accepted</code> trong 0.1ms rồi đẩy sự kiện cho worker gom lô ghi DB; và (2) <strong>`tokio::select!`</strong> để đua nhiều luồng sự kiện (ví dụ ai xong trước thì lấy, hoặc dừng ngay khi hết timeout / nhận tín hiệu tắt server).
+            </p>
+          </div>
+        </div>
+        <div class="code-compare">
+          <div class="code-col py">
+            <div class="code-header"><span>PYTHON (`asyncio.Queue` &amp; `asyncio.wait_for`)</span></div>
+            <pre><code>queue: asyncio.Queue[dict] = asyncio.Queue(maxsize=5000)
+
+# Đẩy vào hàng đợi:
+await queue.put(event)
+
+# Giới hạn thời gian chờ 2 giây:
+result = await asyncio.wait_for(fetch_remote(), timeout=2.0)</code></pre>
+          </div>
+          <div class="code-col rs">
+            <div class="code-header"><span>RUST (`tokio::sync::mpsc` &amp; `tokio::select!`)</span></div>
+            <pre><code>use tokio::sync::mpsc;
+use tokio::time::{timeout, Duration};
+
+// 1. Tạo hàng đợi giới hạn 5.000 phần tử (Backpressure tự động!):
+let (tx, mut rx) = mpsc::channel::<MetricEvent>(5_000);
+
+// Bên trong API Handler (`tx.clone()`):
+tx.send(event).await.map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+
+// 2. Bên trong Worker dùng `tokio::select!` lắng nghe đồng thời Kênh dữ liệu &amp; Tín hiệu dừng:
+loop {
+    tokio::select! {
+        Some(evt) = rx.recv() => {
+            handle_event(evt).await;
+        }
+        _ = tokio::signal::ctrl_c() => {
+            tracing::info!("Đang xả nốt hàng đợi trước khi tắt...");
+            break;
+        }
+    }
+}
+
+// 3. Bọc Timeout gọn cho 1 lời gọi bất kỳ:
+let res = timeout(Duration::from_secs(2), fetch_remote()).await??;</code></pre>
+          </div>
+        </div>
+        <div class="lesson-notes">
+          <div class="note-card">
+            <span class="note-title">4 loại kênh trong `tokio::sync` cho từng kịch bản</span>
+            • <code>mpsc</code>: Nhiều nơi gửi → 1 worker xử lý (Task Queue).<br/>
+            • <code>oneshot</code>: Gửi đúng 1 kết quả trả lời ngược lại.<br/>
+            • <code>broadcast</code>: 1 nơi phát → nhiều client WebSocket/SSE cùng nhận.<br/>
+            • <code>watch</code>: Phát cấu hình mới nhất cho mọi luồng cùng theo dõi.
+          </div>
+          <div class="note-card warn">
+            <span class="note-title">Giải thích hai dấu chấm hỏi liên tiếp `.await??` ở dòng Timeout</span>
+            Dấu <code>?</code> thứ nhất kiểm tra xem có bị quá giờ 2 giây không (`Elapsed`), dấu <code>?</code> thứ hai kiểm tra kết quả trả về bên trong của chính hàm `fetch_remote()`!
+          </div>
+        </div>
+      </article>
+
+      <nav class="pager" id="chapterPager"></nav>
+    </main>
+  </div>
+
+  <script src="rosetta.js"></script>
+</body>
+</html>
