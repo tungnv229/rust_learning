@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chương 09: Kết nối Database Toàn diện | Python ↔ Rust</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="rosetta.css" />
+</head>
+<body data-page="ch09">
+
+  <header class="topbar">
+    <a class="brand" href="../python_to_rust_rosetta.html">
+      <span class="brand-badge">PY → RS</span>
+      <span class="brand-title">Python ↔ Rust Rosetta Manual</span>
+    </a>
+    <div class="topbar-right">
+      <div class="progress-pill">
+        <span id="globalProgressText">0/42 mục</span>
+        <div class="progress-track"><div class="progress-fill" id="globalProgressFill"></div></div>
+      </div>
+      <button class="btn" id="themeToggleBtn" type="button">Sáng / Tối</button>
+    </div>
+  </header>
+
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="sidebar-label">Tìm nhanh toàn bộ sổ tay</div>
+      <div class="sidebar-search-wrap" id="sidebarSearchWrap"></div>
+      <div class="sidebar-label">Lộ trình 10 Chương</div>
+      <ul class="nav-list" id="sidebarNav"></ul>
+      <div id="pageTocWrap">
+        <div class="sidebar-label">Trong trang này</div>
+        <ul class="toc-list" id="pageToc"></ul>
+      </div>
+    </aside>
+
+    <main class="content-area">
+      <header class="chapter-header">
+        <div class="chapter-eyebrow">Chương 09 • PostgreSQL • SQLite • Redis • DuckDB</div>
+        <h1>Kết nối &amp; Thao tác Database Toàn diện trong Rust</h1>
+        <p class="chapter-lead">
+          Đối chiếu toàn bộ quy trình làm việc với cơ sở dữ liệu từ <code>SQLAlchemy</code> / <code>asyncpg</code> / <code>Alembic</code> / <code>redis-py</code> bên Python sang hệ sinh thái Database bất đồng bộ chuẩn Production của Rust.
+        </p>
+      </header>
+
+      <section class="syntax-summary">
+        <div class="summary-bar">
+          <div>Chọn Thư viện Database nào trong Rust cho đúng bài toán?</div>
+          <span>4 lựa chọn phổ biến nhất</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Nhu cầu</th>
+                <th class="col-py">Bên Python bạn dùng</th>
+                <th class="col-rs">Bên Rust nên chọn</th>
+                <th>Đặc điểm nổi bật</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Async SQL hiệu năng cao</strong></td>
+                <td><code class="py-pill">asyncpg</code> / <code class="py-pill">aiosqlite</code></td>
+                <td><code class="rs-pill">sqlx</code></td>
+                <td>Phổ biến số 1 cho API <code>axum</code>; hỗ trợ Postgres, MySQL, SQLite; kiểm tra lỗi SQL ngay lúc compile.</td>
+              </tr>
+              <tr>
+                <td><strong>ORM hướng đối tượng</strong></td>
+                <td><code class="py-pill">SQLAlchemy 2.0</code> / <code class="py-pill">Django ORM</code></td>
+                <td><code class="rs-pill">sea-orm</code> (async) / <code class="rs-pill">diesel</code></td>
+                <td>Xây dựng truy vấn động bằng code Rust, quan hệ 1-N / N-N rõ ràng không cần viết chuỗi SQL.</td>
+              </tr>
+              <tr>
+                <td><strong>In-memory Cache / Queue</strong></td>
+                <td><code class="py-pill">redis.asyncio</code></td>
+                <td><code class="rs-pill">redis</code> + <code class="rs-pill">deadpool-redis</code></td>
+                <td>Hỗ trợ async Tokio, Connection Pool, Pub/Sub, Redis Streams &amp; Pipeline.</td>
+              </tr>
+              <tr>
+                <td><strong>Phân tích Data / OLAP</strong></td>
+                <td><code class="py-pill">duckdb</code> (Python)</td>
+                <td><code class="rs-pill">duckdb</code> (<code>bundled</code>)</td>
+                <td>Nhúng nguyên engine OLAP vào trong file chạy Rust để query thẳng CSV, JSONL, Parquet trên S3!</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Lesson 1 -->
+      <article class="lesson-block" id="db-pool-migrations">
+        <div class="lesson-top">
+          <div>
+            <h2>9.1 Khởi tạo Connection Pool &amp; Chạy Schema Migration (`Alembic` → `sqlx`)</h2>
+            <p class="lesson-explain">
+              Thay vì phải cấu hình <code>alembic.ini</code> phức tạp bên Python, <code>sqlx-cli</code> quản lý các file <code>migrations/*.sql</code> thuần túy và cho phép nhúng thẳng bộ migration vào trong file binary để tự động nâng cấp bảng khi khởi động server!
+            </p>
+          </div>
+        </div>
+        <div class="code-compare">
+          <div class="code-col py">
+            <div class="code-header"><span>PYTHON (SQLALCHEMY ASYNC ENGINE)</span></div>
+            <pre><code>import os
+from sqlalchemy.ext.asyncio import create_async_engine
+
+engine = create_async_engine(
+    os.environ["DATABASE_URL"],
+    pool_size=20,
+    max_overflow=0,
+    pool_pre_ping=True,
+)
+
+# Kiểm tra kết nối sống khi khởi động:
+async with engine.connect() as conn:
+    await conn.exec_driver_sql("SELECT 1")</code></pre>
+          </div>
+          <div class="code-col rs">
+            <div class="code-header"><span>RUST (SQLX PGPOOL + EMBEDDED MIGRATIONS)</span></div>
+            <pre><code>use sqlx::postgres::{PgPool, PgPoolOptions};
+use std::time::Duration;
+
+pub async fn init_db_pool(db_url: &str) -> Result<PgPool, sqlx::Error> {
+    let pool = PgPoolOptions::new()
+        .max_connections(20)
+        .acquire_timeout(Duration::from_secs(5))
+        .connect(db_url)
+        .await?;
+
+    // Tự động chạy các file SQL mới trong thư mục `./migrations` (thay thế Alembic!):
+    sqlx::migrate!("./migrations").run(&pool).await?;
+
+    Ok(pool)
+}</code></pre>
+          </div>
+        </div>
+        <div class="lesson-notes">
+          <div class="note-card">
+            <span class="note-title">Lệnh cài đặt trong `Cargo.toml` để kết nối Postgres</span>
+            Chạy: <code>cargo add sqlx --features runtime-tokio,tls-rustls,postgres,macros,chrono,uuid</code>.<br/>
+            Nếu muốn thử ngay không cần dựng Docker Postgres, thay <code>postgres</code> bằng <code>sqlite</code> với URL <code>"sqlite://local.db?mode=rwc"</code>!
+          </div>
+          <div class="note-card warn">
+            <span class="note-title">`PgPool` đã bọc sẵn `Arc` bên trong!</span>
+            Khi truyền <code>pool.clone()</code> sang các hàm hoặc task khác, nó <strong>không hề mở kết nối TCP mới</strong> mà chỉ tăng biến đếm con trỏ tới cùng một Pool chung — cực kỳ rẻ!
+          </div>
+        </div>
+      </article>
+
+      <!-- Lesson 2 -->
+      <article class="lesson-block" id="crud-fromrow">
+        <div class="lesson-top">
+          <div>
+            <h2>9.2 CRUD Thực chiến &amp; Mapping kết quả vào `struct` (`FromRow`)</h2>
+            <p class="lesson-explain">
+              <code>sqlx</code> phân biệt cực kỳ rõ số lượng dòng bạn kỳ vọng qua 4 hàm đuôi: <code>.execute()</code> (không lấy dòng trả về), <code>.fetch_one()</code> (đúng 1 dòng), <code>.fetch_optional()</code> (0 hoặc 1 dòng → <code>Option&lt;T&gt;</code>), và <code>.fetch_all()</code> (danh sách → <code>Vec&lt;T&gt;</code>).
+            </p>
+          </div>
+        </div>
+        <div class="code-compare">
+          <div class="code-col py">
+            <div class="code-header"><span>PYTHON (ASYNCPG)</span></div>
+            <pre><code># 1. Thêm bản ghi mới và lấy ID vừa sinh:
+row = await conn.fetchrow(
+    """
+    INSERT INTO users (email, plan)
+    VALUES ($1, $2)
+    RETURNING id, email, plan
+    """,
+    email, "pro"
+)
+
+# 2. Tìm theo ID (có thể trả về None):
+user = await conn.fetchrow(
+    "SELECT id, email, plan FROM users WHERE id = $1",
+    user_id
+)</code></pre>
+          </div>
+          <div class="code-col rs">
+            <div class="code-header"><span>RUST (SQLX QUERY_AS + FROMROW)</span></div>
+            <pre><code>use sqlx::{FromRow, PgPool};
+
+#[derive(Debug, FromRow, serde::Serialize)]
+pub struct User {
+    pub id: i64,
+    pub email: String,
+    pub plan: String,
+}
+
+// 1. INSERT ... RETURNING ánh xạ thẳng sang struct `User`:
+pub async fn create_user(pool: &PgPool, email: &str) -> Result<User, sqlx::Error> {
+    sqlx::query_as::<_, User>(
+        "INSERT INTO users (email, plan) VALUES ($1, $2) RETURNING id, email, plan"
+    )
+    .bind(email)
+    .bind("pro")
+    .fetch_one(pool)
+    .await
+}
+
+// 2. SELECT theo ID -> trả về `Option<User>` (không tìm thấy trả `Ok(None)` rất sạch!):
+pub async fn find_user(pool: &PgPool, id: i64) -> Result<Option<User>, sqlx::Error> {
+    sqlx::query_as::<_, User>("SELECT id, email, plan FROM users WHERE id = $1")
+        .bind(id)
+        .fetch_optional(pool)
+        .await
+}</code></pre>
+          </div>
+        </div>
+        <div class="lesson-notes">
+          <div class="note-card">
+            <span class="note-title">Sự khác nhau giữa hàm `sqlx::query_as(...)` và macro `sqlx::query_as!(...)`</span>
+            • Hàm <code>query_as::&lt;_, User&gt;(...)</code> (như ví dụ trên): Biên dịch ngay lập tức mà <strong>không cần bật DB lúc code</strong> (rất tiện khi mới học!).<br/>
+            • Macro <code>query_as!(User, ...)</code> (có dấu <code>!</code>): Đối chiếu trực tiếp với DB đang chạy qua biến <code>DATABASE_URL</code> để bắt lỗi gõ sai tên cột ngay trên trình soạn thảo!
+          </div>
+          <div class="note-card warn">
+            <span class="note-title">Chống SQL Injection 100%</span>
+            Không bao giờ dùng <code>format!("... WHERE email = '{email}'")</code>! Luôn truyền tham số qua <code>.bind(email)</code> với ký hiệu <code>$1, $2</code> (Postgres) hoặc <code>?</code> (SQLite/MySQL).
+          </div>
+        </div>
+      </article>
+
+      <!-- Lesson 3 -->
+      <article class="lesson-block" id="transactions-bulk-insert">
+        <div class="lesson-top">
+          <div>
+            <h2>9.3 Transactions (Tự động Rollback) &amp; Bulk Insert tốc độ cao cho Data ETL</h2>
+            <p class="lesson-explain">
+              Khi nạp hàng nghìn bản ghi dữ liệu hoặc chuyển tiền giữa 2 bảng, bạn cần: (1) <strong>Transaction</strong> đảm bảo tính nguyên tử, và (2) <strong>Batch/Bulk Insert</strong> gộp nhiều dòng vào 1 câu lệnh duy nhất bằng <code>QueryBuilder</code> (nhanh gấp 50 lần gọi <code>INSERT</code> lẻ từng dòng trong vòng lặp!).
+            </p>
+          </div>
+        </div>
+        <div class="code-compare">
+          <div class="code-col py">
+            <div class="code-header"><span>PYTHON (TRANSACTION &amp; EXECUTEMANY)</span></div>
+            <pre><code># Nếu có exception xảy ra bên trong khối `async with`,
+# transaction tự động rollback:
+async with conn.transaction():
+    await conn.executemany(
+        "INSERT INTO events (endpoint, ms) VALUES ($1, $2)",
+        [(e.endpoint, e.ms) for e in batch],
+    )
+    await conn.execute("UPDATE stats SET total = total + $1", len(batch))</code></pre>
+          </div>
+          <div class="code-col rs">
+            <div class="code-header"><span>RUST (TX AUTO-ROLLBACK + QUERYBUILDER BULK INSERT)</span></div>
+            <pre><code>use sqlx::{PgPool, Postgres, QueryBuilder};
+
+pub struct NewEvent { pub endpoint: String, pub ms: f64 }
+
+pub async fn ingest_batch(pool: &PgPool, batch: &[NewEvent]) -> Result<(), sqlx::Error> {
+    if batch.is_empty() { return Ok(()); }
+
+    // Mở Transaction: Nếu bất kỳ dấu `?` nào ở dưới gặp lỗi thoát sớm,
+    // `tx` bị hủy (Drop) và TỰ ĐỘNG ROLLBACK 100%!
+    let mut tx = pool.begin().await?;
+
+    // Ghép câu lệnh multi-row `INSERT INTO events(...) VALUES ($1,$2), ($3,$4)...` an toàn:
+    let mut qb: QueryBuilder<Postgres> = QueryBuilder::new(
+        "INSERT INTO events (endpoint, ms) "
+    );
+    qb.push_values(batch, |mut row_builder, evt| {
+        row_builder.push_bind(&evt.endpoint).push_bind(evt.ms);
+    });
+    qb.build().execute(&mut *tx).await?;
+
+    sqlx::query("UPDATE stats SET total = total + $1")
+        .bind(batch.len() as i64)
+        .execute(&mut *tx)
+        .await?;
+
+    tx.commit().await?; // Chỉ lưu thật xuống đĩa khi chạy tới dòng này!
+    Ok(())
+}</code></pre>
+          </div>
+        </div>
+        <div class="lesson-notes">
+          <div class="note-card">
+            <span class="note-title">Giới hạn tham số của PostgreSQL khi Bulk Insert</span>
+            PostgreSQL giới hạn tối đa <code>65,535</code> tham số <code>$n</code> trong 1 câu truy vấn. Nếu mỗi dòng có 5 cột, hãy cắt mảng lớn bằng <code>for chunk in big_data.chunks(10_000)</code> rồi gọi <code>push_values</code> cho từng chunk!
+          </div>
+          <div class="note-card warn">
+            <span class="note-title">Vì sao truyền `&amp;mut *tx` vào `.execute()`?</span>
+            <code>tx</code> là một smart pointer <code>Transaction</code> bọc kết nối bên trong; cú pháp <code>&amp;mut *tx</code> mượn kết nối thực thi bên trong transaction đó để chạy nhiều câu lệnh liên tiếp trước khi <code>tx.commit()</code>.
+          </div>
+        </div>
+      </article>
+
+      <!-- Lesson 4 -->
+      <article class="lesson-block" id="streaming-and-seaorm">
+        <div class="lesson-top">
+          <div>
+            <h2>9.4 Đọc Streaming Hàng triệu dòng (Zero OOM) &amp; Viết kiểu ORM với `SeaORM`</h2>
+            <p class="lesson-explain">
+              Khi xuất báo cáo lớn bên Data Engineering, gọi <code>fetch_all</code> kéo 5 triệu dòng lên RAM một lúc sẽ gây tràn bộ nhớ (OOM). Hàm <code>.fetch()</code> của <code>sqlx</code> biến kết quả DB thành luồng bất đồng bộ đọc cuốn chiếu từng dòng. Còn nếu bạn thích viết truy vấn động bằng phương thức giống SQLAlchemy, <code>SeaORM</code> là lựa chọn hoàn hảo.
+            </p>
+          </div>
+        </div>
+        <div class="code-compare">
+          <div class="code-col py">
+            <div class="code-header"><span>PYTHON (ASYNC CURSOR &amp; SQLALCHEMY ORM)</span></div>
+            <pre><code># 1. Server-side cursor đọc từng dòng không tràn RAM:
+async with conn.transaction():
+    async for record in conn.cursor("SELECT * FROM big_logs"):
+        process(record)
+
+# 2. Lọc điều kiện động bằng SQLAlchemy ORM:
+stmt = select(User).where(User.plan == "pro").limit(20)
+users = (await session.scalars(stmt)).all()</code></pre>
+          </div>
+          <div class="code-col rs">
+            <div class="code-header"><span>RUST (SQLX ASYNC STREAM &amp; SEAORM)</span></div>
+            <pre><code>use futures::TryStreamExt;
+
+// 1. Streaming hàng triệu dòng từ Postgres với RAM cố định chỉ vài MB:
+let mut row_stream = sqlx::query_as::<_, LogRow>("SELECT * FROM big_logs")
+    .fetch(&pool);
+
+while let Some(row) = row_stream.try_next().await? {
+    process_row(&row);
+}
+
+// 2. Hoặc nếu dùng `SeaORM` (phong cách giống hệt SQLAlchemy / Django ORM):
+let pro_users: Vec<user::Model> = User::find()
+    .filter(user::Column::Plan.eq("pro"))
+    .order_by_desc(user::Column::CreatedAt)
+    .limit(20)
+    .all(&db_conn)
+    .await?;</code></pre>
+          </div>
+        </div>
+        <div class="lesson-notes">
+          <div class="note-card">
+            <span class="note-title">Lời khuyên thực tế: Chọn `SQLx` hay `SeaORM`?</span>
+            Với nền tảng làm <strong>API + Data Engineering</strong>, 80% kỹ sư Rust ưu tiên <strong><code>sqlx</code></strong> vì làm chủ hoàn toàn index, CTE (<code>WITH ...</code>), window functions và bulk query mà ORM thường sinh không tối ưu bằng.
+          </div>
+          <div class="note-card warn">
+            <span class="note-title">Nhớ `use futures::TryStreamExt;`</span>
+            Để gọi được <code>.try_next().await?</code> trên stream của <code>sqlx</code>, bạn cần thêm crate nhẹ <code>cargo add futures</code> và import trait <code>TryStreamExt</code>.
+          </div>
+        </div>
+      </article>
+
+      <!-- Lesson 5 -->
+      <article class="lesson-block" id="redis-and-duckdb">
+        <div class="lesson-top">
+          <div>
+            <h2>9.5 Bộ đôi Tốc độ cho API &amp; Data: `Redis` Cache &amp; `DuckDB` Nhúng</h2>
+            <p class="lesson-explain">
+              Trong kiến trúc thực tế: <strong>Redis</strong> đứng trước API để cache kết quả nóng &amp; giới hạn tần suất (Rate Limit), còn <strong>DuckDB</strong> giúp code Rust của bạn chạy SQL phân tích trực tiếp trên các file Parquet/CSV/JSONL hàng chục GB cực nhanh!
+            </p>
+          </div>
+        </div>
+        <div class="code-compare">
+          <div class="code-col py">
+            <div class="code-header"><span>PYTHON (`redis.asyncio` &amp; `duckdb`)</span></div>
+            <pre><code>import redis.asyncio as redis
+import duckdb
+
+# 1. Redis SET có TTL 60 giây & GET:
+r = redis.from_url("redis://localhost:6379")
+await r.setex("user:42:plan", 60, "enterprise")
+plan = await r.get("user:42:plan")
+
+# 2. DuckDB truy vấn thẳng file Parquet:
+con = duckdb.connect()
+rows = con.execute(
+    "SELECT endpoint, AVG(ms) FROM 'logs.parquet' GROUP BY 1"
+).fetchall()</code></pre>
+          </div>
+          <div class="code-col rs">
+            <div class="code-header"><span>RUST (`redis` ASYNC &amp; `duckdb` BUNDLED)</span></div>
+            <pre><code>use redis::AsyncCommands;
+use duckdb::{params, Connection};
+
+// 1. Redis bất đồng bộ trên Tokio (`cargo add redis --features tokio-comp`):
+let client = redis::Client::open("redis://127.0.0.1:6379/")?;
+let mut con = client.get_multiplexed_async_connection().await?;
+let _: () = con.set_ex("user:42:plan", "enterprise", 60).await?;
+let plan: Option<String> = con.get("user:42:plan").await?;
+
+// 2. DuckDB nhúng (`cargo add duckdb --features bundled`):
+let duck = Connection::open_in_memory()?;
+let mut stmt = duck.prepare(
+    "SELECT endpoint, AVG(ms) FROM read_parquet(?1) GROUP BY 1"
+)?;
+let iter = stmt.query_map(params!["logs.parquet"], |row| {
+    Ok((row.get::<_, String>(0)?, row.get::<_, f64>(1)?))
+})?;</code></pre>
+          </div>
+        </div>
+        <div class="lesson-notes">
+          <div class="note-card">
+            <span class="note-title">Multiplexed Redis Connection cực lợi hại</span>
+            <code>get_multiplexed_async_connection()</code> của Rust cho phép hàng trăm task của Axum dùng chung <strong>1 kết nối TCP duy nhất</strong> gửi lệnh chồng lấp (pipelining) sang Redis với độ trễ dưới 0.2ms và có thể <code>.clone()</code> chia sẻ khắp app!
+          </div>
+          <div class="note-card warn">
+            <span class="note-title">Cờ `bundled` của DuckDB / Rusqlite</span>
+            Bật feature <code>bundled</code> giúp Cargo tự biên dịch và đóng gói luôn lõi C++ của DuckDB (hoặc C của SQLite) vào trong binary Rust của bạn — copy sang bất kỳ server Linux nào cũng chạy ngay không cần cài thư viện hệ thống!
+          </div>
+        </div>
+      </article>
+
+      <nav class="pager" id="chapterPager"></nav>
+    </main>
+  </div>
+
+  <script src="rosetta.js"></script>
+</body>
+</html>

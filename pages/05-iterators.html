@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chương 05: Closure &amp; Iterator | Python ↔ Rust</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="rosetta.css" />
+</head>
+<body data-page="ch05">
+
+  <header class="topbar">
+    <a class="brand" href="../python_to_rust_rosetta.html">
+      <span class="brand-badge">PY → RS</span>
+      <span class="brand-title">Python ↔ Rust Rosetta Manual</span>
+    </a>
+    <div class="topbar-right">
+      <div class="progress-pill">
+        <span id="globalProgressText">0/28 mục</span>
+        <div class="progress-track"><div class="progress-fill" id="globalProgressFill"></div></div>
+      </div>
+      <button class="btn" id="themeToggleBtn" type="button">Sáng / Tối</button>
+    </div>
+  </header>
+
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="sidebar-label">Lộ trình 7 Chương Cú pháp</div>
+      <ul class="nav-list" id="sidebarNav"></ul>
+      <div id="pageTocWrap">
+        <div class="sidebar-label">Trong trang này</div>
+        <ul class="toc-list" id="pageToc"></ul>
+      </div>
+    </aside>
+
+    <main class="content-area">
+      <header class="chapter-header">
+        <div class="chapter-eyebrow">Chương 05 • Tuần 5–7</div>
+        <h1>Closures, Iterators &amp; Chuyển đổi List Comprehension</h1>
+        <p class="chapter-lead">
+          Người viết Python cực kỳ yêu thích List/Dict Comprehension vì sự ngắn gọn. Trong Rust, chuỗi phương thức <code>Iterator</code> vừa mang lại vẻ thanh thoát tương tự, vừa biên dịch thành mã máy SIMD nhanh ngang vòng lặp C viết tay!
+        </p>
+      </header>
+
+      <section class="syntax-summary">
+        <div class="summary-bar">
+          <div>Bảng Chuyển đổi Nhanh từ Comprehension sang Iterator</div>
+          <span>6 mẫu biến đổi dữ liệu kinh điển</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th class="col-py">Python</th>
+                <th class="col-rs">Rust</th>
+                <th>Ý nghĩa</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code class="py-pill">lambda x: x * 2</code></td>
+                <td><code class="rs-pill">|x| x * 2</code></td>
+                <td>Closure trong Rust cho phép viết cả khối nhiều dòng <code>|x| { ... }</code> (khác <code>lambda</code> bị giới hạn 1 biểu thức của Python!).</td>
+              </tr>
+              <tr>
+                <td><code class="py-pill">[f(x) for x in arr]</code></td>
+                <td><code class="rs-pill">arr.iter().map(f).collect::&lt;Vec&lt;_&gt;&gt;()</code></td>
+                <td><code>.collect()</code> gom luồng dữ liệu lại thành <code>Vec</code>, <code>HashMap</code>, <code>HashSet</code> hoặc <code>String</code>!</td>
+              </tr>
+              <tr>
+                <td><code class="py-pill">[x for x in arr if cond(x)]</code></td>
+                <td><code class="rs-pill">arr.into_iter().filter(|x| cond(x)).collect()</code></td>
+                <td>Lọc giữ lại các phần tử thỏa mãn điều kiện.</td>
+              </tr>
+              <tr>
+                <td><code class="py-pill">{k: v for k, v in pairs}</code></td>
+                <td><code class="rs-pill">pairs.into_iter().collect::&lt;HashMap&lt;_, _&gt;&gt;()</code></td>
+                <td>Iterator các cặp <code>(K, V)</code> tự động gom thẳng được thành <code>HashMap</code>!</td>
+              </tr>
+              <tr>
+                <td><code class="py-pill">any(...)</code> / <code class="py-pill">all(...)</code></td>
+                <td><code class="rs-pill">arr.iter().any(|x| ...)</code> / <code class="rs-pill">.all(...)</code></td>
+                <td>Dừng kiểm tra ngay lập tức khi đã biết chắc kết quả (short-circuit).</td>
+              </tr>
+              <tr>
+                <td><code class="py-pill">enumerate(arr)</code> / <code class="py-pill">zip(a, b)</code></td>
+                <td><code class="rs-pill">arr.iter().enumerate()</code> / <code class="rs-pill">a.iter().zip(b)</code></td>
+                <td>Kết hợp chỉ số thứ tự hoặc ghép đôi 2 danh sách song song.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Lesson 1 -->
+      <article class="lesson-block" id="three-iter-flavors">
+        <div class="lesson-top">
+          <div>
+            <h2>5.1 Quy tắc 3 Kiểu Lặp: `.iter()` vs `.iter_mut()` vs `.into_iter()`</h2>
+            <p class="lesson-explain">
+              Đây là câu hỏi mọi người học Rust đều gặp ở tuần đầu làm việc với mảng: tại sao lại có 3 hàm lặp khác nhau? Thực chất chúng tương ứng chính xác 1-1 với 3 quy tắc Ownership mà bạn đã học ở Chương 02!
+            </p>
+          </div>
+        </div>
+        <div class="code-compare">
+          <div class="code-col py">
+            <div class="code-header"><span>PYTHON</span></div>
+            <pre><code>names = ["axum", "tokio", "sqlx"]
+
+# Python chỉ có 1 kiểu lặp duy nhất qua tham chiếu đối tượng:
+for name in names:
+    print(name.upper())</code></pre>
+          </div>
+          <div class="code-col rs">
+            <div class="code-header"><span>RUST</span></div>
+            <pre><code>let mut names = vec![String::from("axum"), String::from("tokio")];
+
+// 1. `.iter()` -> Mượn ĐỌC từng phần tử (`&String`), giữ nguyên `names`:
+for name in names.iter() {       // Viết gọn: `for name in &names`
+    println!("{}", name.to_uppercase());
+}
+
+// 2. `.iter_mut()` -> Mượn GHI từng phần tử (`&mut String`) tại chỗ:
+for name in names.iter_mut() {   // Viết gọn: `for name in &mut names`
+    name.push_str("_rs");
+}
+
+// 3. `.into_iter()` -> TIÊU THỤ luôn `names`, lấy hẳn `String` ra:
+for owned_name in names.into_iter() { // Viết gọn: `for owned_name in names`
+    println!("Đã chuyển quyền sở hữu: {owned_name}");
+} // Sau vòng này `names` đã được giải phóng hoàn toàn!</code></pre>
+          </div>
+        </div>
+        <div class="lesson-notes">
+          <div class="note-card">
+            <span class="note-title">Mẹo nhớ trong 5 giây</span>
+            <code>for x in &amp;vec</code> = chỉ xem • <code>for x in &amp;mut vec</code> = sửa tại chỗ • <code>for x in vec</code> = lấy luôn phần tử và hủy vỏ mảng.
+          </div>
+          <div class="note-card warn">
+            <span class="note-title">Vì sao trong `.filter()` hay thấy hai dấu `|&amp;&amp;x|`?</span>
+            Do <code>.iter()</code> đã tạo ra phần tử kiểu <code>&amp;T</code>, mà hàm <code>.filter()</code> lại chỉ mượn phần tử đó để kiểm tra nên closure nhận vào <code>&amp;&amp;T</code>! Mẹo gọn: dùng <code>vec.iter().copied().filter(|&amp;x| x &gt; 0)</code> với các kiểu số nhỏ.
+          </div>
+        </div>
+      </article>
+
+      <!-- Lesson 2 -->
+      <article class="lesson-block" id="comprehension-pipeline">
+        <div class="lesson-top">
+          <div>
+            <h2>5.2 Thay List Comprehension bằng Chuỗi `filter_map` &amp; `collect`</h2>
+            <p class="lesson-explain">
+              Khi làm sạch dữ liệu (Data Cleaning), ta thường vừa muốn lọc bỏ dòng bẩn vừa biến đổi dòng sạch. Thay vì phải gọi hàm parse 2 lần ở cả vế <code>if</code> lẫn vế biểu thức đầu như Python, Rust có <code>.filter_map()</code> xử lý trọn gói cực kỳ thanh lịch.
+            </p>
+          </div>
+        </div>
+        <div class="code-compare">
+          <div class="code-col py">
+            <div class="code-header"><span>PYTHON</span></div>
+            <pre><code>raw_latencies = ["12.5", "timeout", "-1.0", "48.2", ""]
+
+clean_ms: list[float] = []
+for item in raw_latencies:
+    try:
+        val = float(item)
+        if val >= 0.0:
+            clean_ms.append(round(val * 1000)) # đổi sang micro-giây
+    except ValueError:
+        continue</code></pre>
+          </div>
+          <div class="code-col rs">
+            <div class="code-header"><span>RUST</span></div>
+            <pre><code>let raw_latencies = ["12.5", "timeout", "-1.0", "48.2", ""];
+
+// Trả về `Some(v)` -> giữ lại `v`; trả về `None` -> tự động loại bỏ!
+let clean_us: Vec<u64> = raw_latencies
+    .iter()
+    .filter_map(|s| s.parse::<f64>().ok())
+    .filter(|&ms| ms >= 0.0)
+    .map(|ms| (ms * 1000.0).round() as u64)
+    .collect();</code></pre>
+          </div>
+        </div>
+        <div class="lesson-notes">
+          <div class="note-card">
+            <span class="note-title">Zero-Cost Abstraction thực thụ</span>
+            Chuỗi 4 bước <code>.iter().filter_map().filter().map()</code> hoàn toàn <strong>không cấp phát bất kỳ mảng tạm nào ở giữa</strong>. Khi gọi <code>.collect()</code> ở cuối, CPU chỉ chạy duy nhất 1 vòng lặp qua dữ liệu gốc!
+          </div>
+          <div class="note-card warn">
+            <span class="note-title">Iterator là Lazy (Lười)</span>
+            Nếu bạn viết <code>items.iter().map(|x| println!("{x}"));</code> mà không có <code>.collect()</code> hay vòng <code>for</code> ở cuối thì sẽ <strong>không có dòng nào được in ra</strong>! Tác vụ có hiệu ứng phụ hãy luôn dùng vòng lặp <code>for</code> tường minh.
+          </div>
+        </div>
+      </article>
+
+      <!-- Lesson 3 -->
+      <article class="lesson-block" id="sorting-and-fold">
+        <div class="lesson-top">
+          <div>
+            <h2>5.3 Sắp xếp dữ liệu (`sorted` vs `sort_by_key`) &amp; Gộp (`fold`)</h2>
+            <p class="lesson-explain">
+              Trong Python, <code>sorted(arr, key=...)</code> cấp phát mảng mới còn <code>arr.sort(key=...)</code> sắp xếp tại chỗ. Trong Rust, các hàm sắp xếp mặc định chạy tại chỗ trên <code>mut Vec</code> hoặc slice để tối ưu bộ nhớ.
+            </p>
+          </div>
+        </div>
+        <div class="code-compare">
+          <div class="code-col py">
+            <div class="code-header"><span>PYTHON</span></div>
+            <pre><code>endpoints = [("/health", 2), ("/ingest", 150), ("/query", 45)]
+
+# Sắp xếp giảm dần theo độ trễ (phần tử thứ 2):
+endpoints.sort(key=lambda item: item[1], reverse=True)
+
+# Sắp xếp mảng số thực:
+floats = [3.2, 1.5, 9.8]
+floats.sort()</code></pre>
+          </div>
+          <div class="code-col rs">
+            <div class="code-header"><span>RUST</span></div>
+            <pre><code>use std::cmp::Reverse;
+
+let mut endpoints = vec![("/health", 2_u64), ("/ingest", 150), ("/query", 45)];
+
+// Bọc `Reverse(...)` để sắp xếp giảm dần cực kỳ dễ đọc:
+endpoints.sort_by_key(|&(_path, ms)| Reverse(ms));
+
+// Với mảng số thực `f64`, dùng `f64::total_cmp` để xử lý chuẩn cả NaN:
+let mut floats = vec![3.2_f64, 1.5, 9.8];
+floats.sort_by(f64::total_cmp);</code></pre>
+          </div>
+        </div>
+        <div class="lesson-notes">
+          <div class="note-card">
+            <span class="note-title">Mẹo tăng tốc sắp xếp mảng lớn: `sort_unstable_by_key`</span>
+            Nếu không cần giữ nguyên thứ tự ban đầu giữa các phần tử bằng nhau, hãy dùng <code>.sort_unstable()</code> hoặc <code>.sort_unstable_by_key(...)</code> — nhanh hơn đáng kể và tốn <strong>0 byte</strong> cấp phát bộ nhớ phụ!
+          </div>
+          <div class="note-card warn">
+            <span class="note-title">Vì sao `floats.sort()` báo lỗi trên `Vec&lt;f64&gt;`?</span>
+            Do trong chuẩn số chấm động, giá trị <code>f64::NAN</code> không nhỏ hơn, không bằng và cũng không lớn hơn bất kỳ số nào. Truyền <code>floats.sort_by(f64::total_cmp)</code> là cách chuẩn nhất trong Rust hiện đại.
+          </div>
+        </div>
+      </article>
+
+      <nav class="pager" id="chapterPager"></nav>
+    </main>
+  </div>
+
+  <script src="rosetta.js"></script>
+</body>
+</html>

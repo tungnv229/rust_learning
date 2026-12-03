@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chương 04: Struct, Enum &amp; Trait | Python ↔ Rust</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <meta name="description" content="So sánh Class, Dataclass và Protocol của Python với Struct, Enum và Trait trong Rust" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="rosetta.css" />
+</head>
+<body data-page="ch04">
+
+  <header class="topbar">
+    <a class="brand" href="../python_to_rust_rosetta.html">
+      <span class="brand-badge">PY → RS</span>
+      <span class="brand-title">Python ↔ Rust Rosetta Manual</span>
+    </a>
+    <div class="topbar-right">
+      <div class="progress-pill">
+        <span id="globalProgressText">0/28 mục</span>
+        <div class="progress-track"><div class="progress-fill" id="globalProgressFill"></div></div>
+      </div>
+      <button class="btn" id="themeToggleBtn" type="button">Sáng / Tối</button>
+    </div>
+  </header>
+
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="sidebar-label">Lộ trình 7 Chương Cú pháp</div>
+      <ul class="nav-list" id="sidebarNav"></ul>
+      <div id="pageTocWrap">
+        <div class="sidebar-label">Trong trang này</div>
+        <ul class="toc-list" id="pageToc"></ul>
+      </div>
+    </aside>
+
+    <main class="content-area">
+      <header class="chapter-header">
+        <div class="chapter-eyebrow">Chương 04 • Tuần 3–6</div>
+        <h1>`struct`, `enum`, Pattern Matching &amp; `trait`</h1>
+        <p class="chapter-lead">
+          Rust không dùng kế thừa class rối rắm (<code>class Child(Parent)</code>). Thay vào đó, Rust tách riêng <strong>Dữ liệu (<code>struct</code> / <code>enum</code>)</strong> khỏi <strong>Hành vi (<code>impl</code> / <code>trait</code>)</strong> — cực kỳ sạch sẽ khi mô hình hóa nghiệp vụ API và Data.
+        </p>
+      </header>
+
+      <section class="syntax-summary">
+        <div class="summary-bar">
+          <div>Bảng Ánh xạ Tư duy Hướng đối tượng (Python → Rust)</div>
+          <span>4 khái niệm tương đương</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th class="col-py">Python</th>
+                <th class="col-rs">Rust</th>
+                <th>Điểm mạnh bên Rust</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code class="py-pill">@dataclass class User:</code></td>
+                <td><code class="rs-pill">#[derive(Debug, Clone)] struct User { ... }</code></td>
+                <td>Tự sinh hàm in log, so sánh, clone, parse JSON ngay lúc compile bằng <code>#[derive]</code>.</td>
+              </tr>
+              <tr>
+                <td><code class="py-pill">def __init__(self, ...):</code></td>
+                <td><code class="rs-pill">pub fn new(...) -&gt; Self { ... }</code></td>
+                <td>Hàm tạo tường minh (có thể đặt nhiều tên rõ nghĩa như <code>from_env()</code>, <code>with_timeout()</code>).</td>
+              </tr>
+              <tr>
+                <td><code class="py-pill">Union[OkRes, ErrRes]</code></td>
+                <td><code class="rs-pill">enum ApiOutcome { Ok(...), Err(...) }</code></td>
+                <td>Trình biên dịch bắt buộc <code>match</code> xử lý đủ 100% các trường hợp có thể xảy ra.</td>
+              </tr>
+              <tr>
+                <td><code class="py-pill">typing.Protocol</code> / <code class="py-pill">abc.ABC</code></td>
+                <td><code class="rs-pill">trait Storage { fn save(&amp;self, ...); }</code></td>
+                <td>Đa hình tốc độ tĩnh (Zero-cost static dispatch) không tốn tra cứu hàm ảo lúc chạy.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Lesson 1 -->
+      <article class="lesson-block" id="struct-and-impl">
+        <div class="lesson-top">
+          <div>
+            <h2>4.1 Từ `class` / `@dataclass` sang `struct` + khối `impl`</h2>
+            <p class="lesson-explain">
+              Bên Python, mọi phương thức đều nhận <code>self</code> chung chung. Bên Rust, nhìn vào tham số đầu tiên của phương thức bạn biết ngay phương thức đó chỉ đọc (<code>&amp;self</code>), có thay đổi trạng thái nội bộ (<code>&amp;mut self</code>), hay tiêu hủy luôn đối tượng (<code>self</code>)!
+            </p>
+          </div>
+        </div>
+        <div class="code-compare">
+          <div class="code-col py">
+            <div class="code-header"><span>PYTHON</span></div>
+            <pre><code>from dataclasses import dataclass
+
+@dataclass
+class RateLimiter:
+    limit: int
+    used: int = 0
+
+    def allow(self) -> bool:
+        if self.used >= self.limit:
+            return False
+        self.used += 1
+        return True
+
+    def remaining(self) -> int:
+        return self.limit - self.used</code></pre>
+          </div>
+          <div class="code-col rs">
+            <div class="code-header"><span>RUST</span></div>
+            <pre><code>#[derive(Debug, Clone)]
+pub struct RateLimiter {
+    limit: u32,
+    used: u32,
+}
+
+impl RateLimiter {
+    // Hàm khởi tạo quy ước tên `new` (gọi bằng `RateLimiter::new(100)`):
+    pub fn new(limit: u32) -> Self {
+        Self { limit, used: 0 }
+    }
+
+    // `&mut self`: phương thức này có sửa trường `self.used`
+    pub fn allow(&mut self) -> bool {
+        if self.used >= self.limit {
+            return false;
+        }
+        self.used += 1;
+        true
+    }
+
+    // `&self`: chỉ đọc, không thể vô tình sửa dữ liệu bên trong
+    pub fn remaining(&self) -> u32 {
+        self.limit - self.used
+    }
+}</code></pre>
+          </div>
+        </div>
+        <div class="lesson-notes">
+          <div class="note-card">
+            <span class="note-title">Đóng gói (Encapsulation) tự động</span>
+            Mặc định các trường trong <code>struct</code> là <strong>private</strong> với module bên ngoài (không cần gạch dưới <code>_used</code> quy ước miệng như Python). Trường hay hàm nào muốn mở cho bên ngoài dùng thì gắn từ khóa <code>pub</code>.
+          </div>
+          <div class="note-card warn">
+            <span class="note-title">Cú pháp viết tắt khi tên biến trùng tên trường</span>
+            Trong <code>Self { limit, used: 0 }</code>, vì tham số đầu vào đã tên là <code>limit</code> nên bạn không cần gõ lặp <code>limit: limit</code>!
+          </div>
+        </div>
+      </article>
+
+      <!-- Lesson 2 -->
+      <article class="lesson-block" id="algebraic-enums">
+        <div class="lesson-top">
+          <div>
+            <h2>4.2 `enum` mang dữ liệu: Đặc sản mạnh bậc nhất của Rust</h2>
+            <p class="lesson-explain">
+              Đừng nhầm <code>enum</code> của Rust với <code>enum.Enum</code> đơn giản trong Python! Mỗi nhánh của <code>enum</code> trong Rust có thể đính kèm một cấu trúc dữ liệu hoàn toàn khác nhau — giúp loại bỏ hoàn toàn các class có hàng tá trường <code>None</code> thừa thãi.
+            </p>
+          </div>
+        </div>
+        <div class="code-compare">
+          <div class="code-col py">
+            <div class="code-header"><span>PYTHON</span></div>
+            <pre><code># Thiết kế lỏng lẻo hay gặp: 1 class ôm đồm nhiều trường None
+@dataclass
+class DataSource:
+    kind: str                 # "postgres" | "s3_parquet" | "memory"
+    pg_url: str | None = None
+    bucket: str | None = None
+    prefix: str | None = None
+# Rất dễ tạo trạng thái vô lý: kind="postgres" nhưng pg_url=None!</code></pre>
+          </div>
+          <div class="code-col rs">
+            <div class="code-header"><span>RUST</span></div>
+            <pre><code>// "Make illegal states unrepresentable"
+// Trạng thái không hợp lệ KHÔNG THỂ biên dịch nổi!
+#[derive(Debug)]
+pub enum DataSource {
+    Postgres { url: String, pool_size: u32 },
+    S3Parquet { bucket: String, prefix: String },
+    InMemory,
+}</code></pre>
+          </div>
+        </div>
+        <div class="lesson-notes">
+          <div class="note-card">
+            <span class="note-title">Ứng dụng thực tế trong API &amp; Data</span>
+            Dùng <code>enum</code> cho sự kiện Webhook/Kafka, trạng thái Job ETL, câu lệnh AST, phản hồi xác thực Auth, và chính 2 kiểu nền tảng của Rust là <code>Option&lt;T&gt;</code> và <code>Result&lt;T, E&gt;</code> cũng chỉ là <code>enum</code>!
+          </div>
+          <div class="note-card warn">
+            <span class="note-title">Cũng viết được khối `impl` cho `enum`!</span>
+            Giống hệt <code>struct</code>, bạn có thể viết <code>impl DataSource { pub fn connect(&amp;self) ... }</code> trực tiếp trên một <code>enum</code>.
+          </div>
+        </div>
+      </article>
+
+      <!-- Lesson 3 -->
+      <article class="lesson-block" id="pattern-matching">
+        <div class="lesson-top">
+          <div>
+            <h2>4.3 Pattern Matching: `match`, `if let` &amp; Cú pháp vàng `let ... else`</h2>
+            <p class="lesson-explain">
+              <code>match</code> dùng khi bạn muốn xử lý đầy đủ mọi nhánh của <code>enum</code>. Còn khi chỉ quan tâm 1 nhánh duy nhất hoặc muốn kiểm tra điều kiện đầu hàm (guard clause), <code>if let</code> và <code>let ... else</code> giúp code phẳng lì, không bị thụt lề nhiều tầng.
+            </p>
+          </div>
+        </div>
+        <div class="code-compare">
+          <div class="code-col py">
+            <div class="code-header"><span>PYTHON</span></div>
+            <pre><code>def get_bearer_token(header: str | None) -> str | None:
+    if header is None:
+        return None
+    if not header.startswith("Bearer "):
+        return None
+    return header[7:]</code></pre>
+          </div>
+          <div class="code-col rs">
+            <div class="code-header"><span>RUST</span></div>
+            <pre><code>fn get_bearer_token(header: Option<&str>) -> Option<&str> {
+    // `let ... else`: Bóc hộp thành công thì đi thẳng xuống dưới,
+    // thất bại thì thoát sớm ngay trong khối `else`!
+    let Some(raw) = header else {
+        return None;
+    };
+
+    raw.strip_prefix("Bearer ")
+}</code></pre>
+          </div>
+        </div>
+        <div class="lesson-notes">
+          <div class="note-card">
+            <span class="note-title">Khi nào dùng cái nào?</span>
+            • Xử lý từ 2 nhánh trở lên → dùng <code>match</code>.<br/>
+            • Chỉ làm gì đó khi khớp 1 nhánh → dùng <code>if let Some(x) = opt { ... }</code>.<br/>
+            • Bóc dữ liệu ở đầu hàm, nếu lệch thì <code>return</code>/<code>continue</code> → dùng <code>let Some(x) = opt else { return ... };</code>.
+          </div>
+          <div class="note-card warn">
+            <span class="note-title">Cẩn thận lạm dụng wildcard `_ => ...` trong `match`</span>
+            Nếu viết rõ từng biến thể trong <code>match</code> mà không dùng <code>_</code>, mỗi khi thêm biến thể mới vào <code>enum</code>, trình biên dịch sẽ nhắc bạn cập nhật từng chỗ rất an toàn!
+          </div>
+        </div>
+      </article>
+
+      <!-- Lesson 4 -->
+      <article class="lesson-block" id="traits-generics">
+        <div class="lesson-top">
+          <div>
+            <h2>4.4 `trait` &amp; Generics: Thay thế `Protocol` / Đa hình trong Python</h2>
+            <p class="lesson-explain">
+              Một <code>trait</code> định nghĩa một bộ phương thức chuẩn (ví dụ mọi bộ xuất dữ liệu đều phải có hàm <code>export</code>). Hàm nhận <code>&amp;impl Exporter</code> có thể làm việc với cả CSV, JSON lẫn Parquet mà tốc độ chạy nhanh y hệt gọi hàm cứng trực tiếp!
+            </p>
+          </div>
+        </div>
+        <div class="code-compare">
+          <div class="code-col py">
+            <div class="code-header"><span>PYTHON</span></div>
+            <pre><code>from typing import Protocol
+
+class Sink(Protocol):
+    def write_row(self, row: str) -> None: ...
+
+class ConsoleSink:
+    def write_row(self, row: str) -> None:
+        print(f"[OUT] {row}")
+
+def flush_all(sink: Sink, rows: list[str]) -> None:
+    for r in rows:
+        sink.write_row(r)</code></pre>
+          </div>
+          <div class="code-col rs">
+            <div class="code-header"><span>RUST</span></div>
+            <pre><code>pub trait Sink {
+    fn write_row(&mut self, row: &str);
+}
+
+pub struct ConsoleSink;
+
+impl Sink for ConsoleSink {
+    fn write_row(&mut self, row: &str) {
+        println!("[OUT] {row}");
+    }
+}
+
+// Trình biên dịch sinh mã máy riêng tối ưu cho từng loại Sink cụ thể:
+pub fn flush_all(sink: &mut impl Sink, rows: &[String]) {
+    for r in rows {
+        sink.write_row(r);
+    }
+}</code></pre>
+          </div>
+        </div>
+        <div class="lesson-notes">
+          <div class="note-card">
+            <span class="note-title">Bộ `#[derive(...)]` nên gắn cho hầu hết các Struct dữ liệu</span>
+            Thói quen tốt của lập trình viên Rust là gắn sẵn <code>#[derive(Debug, Clone, PartialEq)]</code> (và thêm <code>Serialize, Deserialize</code> khi làm API/JSON) phía trên các struct domain.
+          </div>
+          <div class="note-card warn">
+            <span class="note-title">Muốn nhét nhiều loại `Sink` khác nhau vào chung 1 `Vec`?</span>
+            Dùng Trait Object: <code>Vec&lt;Box&lt;dyn Sink&gt;&gt;</code> (từ khóa <code>dyn</code> bật cơ chế Dynamic Dispatch lúc chạy giống hệt Python/Java).
+          </div>
+        </div>
+      </article>
+
+      <nav class="pager" id="chapterPager"></nav>
+    </main>
+  </div>
+
+  <script src="rosetta.js"></script>
+</body>
+</html>

@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chương 03: String, Vec &amp; HashMap | Python ↔ Rust</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="rosetta.css" />
+</head>
+<body data-page="ch03">
+
+  <header class="topbar">
+    <a class="brand" href="../python_to_rust_rosetta.html">
+      <span class="brand-badge">PY → RS</span>
+      <span class="brand-title">Python ↔ Rust Rosetta Manual</span>
+    </a>
+    <div class="topbar-right">
+      <div class="progress-pill">
+        <span id="globalProgressText">0/28 mục</span>
+        <div class="progress-track"><div class="progress-fill" id="globalProgressFill"></div></div>
+      </div>
+      <button class="btn" id="themeToggleBtn" type="button">Sáng / Tối</button>
+    </div>
+  </header>
+
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="sidebar-label">Lộ trình 7 Chương Cú pháp</div>
+      <ul class="nav-list" id="sidebarNav"></ul>
+      <div id="pageTocWrap">
+        <div class="sidebar-label">Trong trang này</div>
+        <ul class="toc-list" id="pageToc"></ul>
+      </div>
+    </aside>
+
+    <main class="content-area">
+      <header class="chapter-header">
+        <div class="chapter-eyebrow">Chương 03 • Tuần 2–3</div>
+        <h1>Xử lý Chuỗi, `Vec&lt;T&gt;`, `HashMap` &amp; `HashSet`</h1>
+        <p class="chapter-lead">
+          Ánh xạ bộ cấu trúc dữ liệu bạn dùng mỗi ngày bên Python (<code>str</code>, <code>list</code>, <code>dict</code>, <code>set</code>) sang thư viện chuẩn <code>std::collections</code> của Rust.
+        </p>
+      </header>
+
+      <section class="syntax-summary">
+        <div class="summary-bar">
+          <div>Bảng Tra nhanh Hàm Chuỗi &amp; Collection</div>
+          <span>10 hàm dùng thường xuyên nhất</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th class="col-py">Python</th>
+                <th class="col-rs">Rust</th>
+                <th>Khác biệt cần lưu ý</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code class="py-pill">len(x)</code> / <code class="py-pill">not x</code></td>
+                <td><code class="rs-pill">x.len()</code> / <code class="rs-pill">x.is_empty()</code></td>
+                <td>Với chuỗi, <code>.len()</code> trả về số bytes UTF-8, đếm chữ dùng <code>.chars().count()</code>.</td>
+              </tr>
+              <tr>
+                <td><code class="py-pill">s.strip()</code> / <code class="py-pill">s.lower()</code></td>
+                <td><code class="rs-pill">s.trim()</code> / <code class="rs-pill">s.to_lowercase()</code></td>
+                <td><code>trim()</code> trả về <code>&amp;str</code> (0 copy); <code>to_lowercase()</code> tạo <code>String</code> mới.</td>
+              </tr>
+              <tr>
+                <td><code class="py-pill">s.startswith("/api")</code></td>
+                <td><code class="rs-pill">s.starts_with("/api")</code></td>
+                <td>Tương tự có <code>ends_with(...)</code> và <code>contains(...)</code>.</td>
+              </tr>
+              <tr>
+                <td><code class="py-pill">s.split(",")</code> / <code class="py-pill">",".join(arr)</code></td>
+                <td><code class="rs-pill">s.split(',')</code> / <code class="rs-pill">arr.join(",")</code></td>
+                <td><code>s.split(',')</code> trả về Iterator lười (lazy), cần mảng thì thêm <code>.collect::&lt;Vec&lt;_&gt;&gt;()</code>.</td>
+              </tr>
+              <tr>
+                <td><code class="py-pill">arr.append(x)</code> / <code class="py-pill">arr.pop()</code></td>
+                <td><code class="rs-pill">arr.push(x);</code> / <code class="rs-pill">arr.pop()</code></td>
+                <td><code>arr.pop()</code> trả về <code>Option&lt;T&gt;</code>, mảng rỗng trả <code>None</code> không crash.</td>
+              </tr>
+              <tr>
+                <td><code class="py-pill">d[k] = v</code> / <code class="py-pill">k in d</code></td>
+                <td><code class="rs-pill">d.insert(k, v);</code> / <code class="rs-pill">d.contains_key(&amp;k)</code></td>
+                <td><code>d.get(&amp;k)</code> trả về <code>Option&lt;&amp;V&gt;</code> thay vì ném <code>KeyError</code>.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Lesson 1 -->
+      <article class="lesson-block" id="string-methods">
+        <div class="lesson-top">
+          <div>
+            <h2>3.1 Các thao tác Chuỗi thực tế &amp; Lưu ý Tiếng Việt UTF-8</h2>
+            <p class="lesson-explain">
+              Chuỗi trong Rust đảm bảo hợp lệ chuẩn UTF-8 100%. Vì một chữ tiếng Việt có dấu (như <code>'ở'</code>) chiếm 3 bytes, Rust cấm truy cập kiểu <code>s[0]</code> để tránh cắt đôi ký tự, thay vào đó cung cấp <code>.chars()</code> và các hàm tách chuỗi cực mạnh.
+            </p>
+          </div>
+        </div>
+        <div class="code-compare">
+          <div class="code-col py">
+            <div class="code-header"><span>PYTHON</span></div>
+            <pre><code>raw = "  user_id=42,role=admin,region=vn  "
+pairs = raw.strip().split(",")
+
+# Nối chuỗi:
+greeting = f"Xin chào ({len('Xin chào')} ký tự)"</code></pre>
+          </div>
+          <div class="code-col rs">
+            <div class="code-header"><span>RUST</span></div>
+            <pre><code>let raw = "  user_id=42,role=admin,region=vn  ";
+
+// Tách từng cặp key=value mà không tạo String trung gian:
+for pair in raw.trim().split(',') {
+    if let Some((k, v)) = pair.split_once('=') {
+        println!("{k} => {v}");
+    }
+}
+
+let word = "Xin chào";
+println!("Số bytes: {}, Số ký tự: {}", word.len(), word.chars().count());</code></pre>
+          </div>
+        </div>
+        <div class="lesson-notes">
+          <div class="note-card">
+            <span class="note-title">Hàm cực tiện khi làm Data/API: `split_once`</span>
+            Thay vì <code>line.split("=", 1)</code> dễ thiếu phần tử trong Python, <code>pair.split_once('=')</code> trả về <code>Option&lt;(&amp;str, &amp;str)&gt;</code> gọn gàng và an toàn tuyệt đối!
+          </div>
+          <div class="note-card warn">
+            <span class="note-title">Nối chuỗi thế nào cho sạch?</span>
+            Ghép 2–3 biến thì dùng <code>format!("{host}:{port}")</code> (giống f-string). Nối hàng nghìn đoạn trong vòng lặp thì tạo <code>let mut buf = String::new();</code> rồi gọi <code>buf.push_str(chunk);</code>.
+          </div>
+        </div>
+      </article>
+
+      <!-- Lesson 2 -->
+      <article class="lesson-block" id="vec-operations">
+        <div class="lesson-top">
+          <div>
+            <h2>3.2 `list` vs `Vec&lt;T&gt;`: Mảng liên tục trên RAM &amp; Cấp phát trước dung lượng</h2>
+            <p class="lesson-explain">
+              <code>list</code> trong Python là mảng các con trỏ chỉ đi khắp nơi trên Heap (nhảy bộ nhớ liên tục gây CPU cache miss). Ngược lại, <code>Vec&lt;f64&gt;</code> đặt toàn bộ các con số <code>f64</code> nằm sát cạnh nhau trên 1 dải RAM duy nhất giống mảng NumPy!
+            </p>
+          </div>
+        </div>
+        <div class="code-compare">
+          <div class="code-col py">
+            <div class="code-header"><span>PYTHON</span></div>
+            <pre><code>rows: list[int] = []
+for i in range(1000):
+    rows.append(i * 10)
+
+# Dễ nổ IndexError nếu quên kiểm tra độ dài:
+val = rows[9999] if len(rows) > 9999 else -1</code></pre>
+          </div>
+          <div class="code-col rs">
+            <div class="code-header"><span>RUST</span></div>
+            <pre><code>// Mẹo hiệu năng cao: Biết trước kích thước -> dùng `with_capacity`
+// để cấp phát RAM đúng 1 lần duy nhất, không bao giờ phải resize!
+let mut rows: Vec<i64> = Vec::with_capacity(1000);
+for i in 0..1000 {
+    rows.push(i * 10);
+}
+
+// Truy cập chỉ mục an toàn bằng `.get()` -> trả về Option<&i64>:
+let val: i64 = rows.get(9999).copied().unwrap_or(-1);</code></pre>
+          </div>
+        </div>
+        <div class="lesson-notes">
+          <div class="note-card">
+            <span class="note-title">Khi nào dùng `rows[i]`, khi nào dùng `rows.get(i)`?</span>
+            Dùng <code>rows[i]</code> trong thuật toán nội bộ đã biết chắc chắn <code>i &lt; rows.len()</code>; dùng <code>rows.get(i)</code> khi chỉ số đến từ input người dùng hoặc dữ liệu bên ngoài.
+          </div>
+          <div class="note-card warn">
+            <span class="note-title">Mảng tất cả phần tử phải CÙNG KIỂU</span>
+            <code>Vec&lt;T&gt;</code> không chứa lẫn lộn vừa số vừa chữ kiểu <code>[1, "hello"]</code> như Python. Nếu thực sự cần danh sách nhiều loại dữ liệu (như ô JSON), ta bọc chúng trong một <code>enum</code> (xem Chương 04).
+          </div>
+        </div>
+      </article>
+
+      <!-- Lesson 3 -->
+      <article class="lesson-block" id="hashmap-entry">
+        <div class="lesson-top">
+          <div>
+            <h2>3.3 `dict` vs `HashMap&lt;K, V&gt;` &amp; Tuyệt chiêu Group-By bằng `entry()`</h2>
+            <p class="lesson-explain">
+              Khi thống kê hay gom nhóm dữ liệu bên Python, bạn thường dùng <code>dict.setdefault</code> hoặc <code>collections.defaultdict</code>. Bên Rust, <strong>Entry API (<code>map.entry(key)</code>)</strong> là một trong những thiết kế đẹp và hiệu năng cao nhất của thư viện chuẩn.
+            </p>
+          </div>
+        </div>
+        <div class="code-compare">
+          <div class="code-col py">
+            <div class="code-header"><span>PYTHON</span></div>
+            <pre><code>from collections import defaultdict
+
+# Đếm số request và gom danh sách độ trễ theo từng endpoint:
+counts: dict[str, int] = defaultdict(int)
+by_route: dict[str, list[int]] = defaultdict(list)
+
+for route, ms in logs:
+    counts[route] += 1
+    by_route[route].append(ms)</code></pre>
+          </div>
+          <div class="code-col rs">
+            <div class="code-header"><span>RUST</span></div>
+            <pre><code>use std::collections::HashMap;
+
+let mut counts: HashMap<&str, usize> = HashMap::new();
+let mut by_route: HashMap<&str, Vec<u64>> = HashMap::new();
+
+for &(route, ms) in &logs {
+    // Đếm tần suất trong 1 dòng (chỉ băm key đúng 1 lần!):
+    *counts.entry(route).or_insert(0) += 1;
+
+    // Gom nhóm vào Vec (nếu chưa có key thì tự tạo Vec rỗng):
+    by_route.entry(route).or_default().push(ms);
+}</code></pre>
+          </div>
+        </div>
+        <div class="lesson-notes">
+          <div class="note-card">
+            <span class="note-title">Khởi tạo nhanh HashMap từ mảng</span>
+            Từ Rust hiện đại, bạn có thể khởi tạo trực tiếp giống dict literal:<br/>
+            <code>let codes = HashMap::from([(200, "OK"), (404, "Not Found")]);</code>
+          </div>
+          <div class="note-card warn">
+            <span class="note-title">Mẹo tăng tốc bảng băm cho Data Engineering</span>
+            <code>std::collections::HashMap</code> dùng thuật toán SipHash chống tấn công HashDoS nên hơi chậm với khóa nhỏ. Khi xử lý dữ liệu nội bộ hàng triệu key, các dự án lớn hay dùng <code>rustc_hash::FxHashMap</code> hoặc <code>ahash::AHashMap</code> nhanh gấp 2–4 lần!
+          </div>
+        </div>
+      </article>
+
+      <!-- Lesson 4 -->
+      <article class="lesson-block" id="hashset-tuples">
+        <div class="lesson-top">
+          <div>
+            <h2>3.4 Khử trùng lặp với `HashSet&lt;T&gt;` &amp; Destructuring Tuple</h2>
+            <p class="lesson-explain">
+              Các phép toán tập hợp (giao, hợp, hiệu, lọc phần tử duy nhất) và bóc tách Tuple trong Rust có cú pháp rất gần với Python.
+            </p>
+          </div>
+        </div>
+        <div class="code-compare">
+          <div class="code-col py">
+            <div class="code-header"><span>PYTHON</span></div>
+            <pre><code>seen_ips: set[str] = {"10.0.0.1", "10.0.0.2"}
+is_new = "10.0.0.3" not in seen_ips
+seen_ips.add("10.0.0.3")
+
+# Bóc tách tuple:
+host, port, tls = ("localhost", 5432, True)</code></pre>
+          </div>
+          <div class="code-col rs">
+            <div class="code-header"><span>RUST</span></div>
+            <pre><code>use std::collections::HashSet;
+
+let mut seen_ips = HashSet::from(["10.0.0.1", "10.0.0.2"]);
+
+// `.insert()` trả về luôn `true` nếu phần tử mới tinh,
+// `false` nếu đã tồn tại sẵn -> gộp kiểm tra + thêm mới làm 1 bước!
+let is_new = seen_ips.insert("10.0.0.3");
+
+// Bóc tách tuple (có thể truy cập lẻ bằng `cfg.0`, `cfg.1`):
+let (host, port, tls) = ("localhost", 5432_u16, true);</code></pre>
+          </div>
+        </div>
+        <div class="lesson-notes">
+          <div class="note-card">
+            <span class="note-title">Lọc danh sách trùng lặp 1 dòng</span>
+            Giống <code>set(my_list)</code> trong Python, bên Rust chỉ cần viết:<br/>
+            <code>let unique: HashSet&lt;_&gt; = my_vec.into_iter().collect();</code>
+          </div>
+          <div class="note-card warn">
+            <span class="note-title">Số thực `f64` không làm khóa `HashMap` / `HashSet` được</span>
+            Do chuẩn IEEE-754 quy định <code>NaN != NaN</code> nên <code>f64</code> không cài sẵn <code>Eq</code> và <code>Hash</code>. Hãy dùng số nguyên (ví dụ đổi tiền sang xu <code>i64</code>) hoặc khóa chuỗi/ID.
+          </div>
+        </div>
+      </article>
+
+      <nav class="pager" id="chapterPager"></nav>
+    </main>
+  </div>
+
+  <script src="rosetta.js"></script>
+</body>
+</html>

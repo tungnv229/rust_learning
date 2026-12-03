@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chương 02: Ownership, Borrowing &amp; Slice | Python ↔ Rust</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="rosetta.css" />
+</head>
+<body data-page="ch02">
+
+  <header class="topbar">
+    <a class="brand" href="../python_to_rust_rosetta.html">
+      <span class="brand-badge">PY → RS</span>
+      <span class="brand-title">Python ↔ Rust Rosetta Manual</span>
+    </a>
+    <div class="topbar-right">
+      <div class="progress-pill">
+        <span id="globalProgressText">0/28 mục</span>
+        <div class="progress-track"><div class="progress-fill" id="globalProgressFill"></div></div>
+      </div>
+      <button class="btn" id="themeToggleBtn" type="button">Sáng / Tối</button>
+    </div>
+  </header>
+
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="sidebar-label">Lộ trình 7 Chương Cú pháp</div>
+      <ul class="nav-list" id="sidebarNav"></ul>
+      <div id="pageTocWrap">
+        <div class="sidebar-label">Trong trang này</div>
+        <ul class="toc-list" id="pageToc"></ul>
+      </div>
+    </aside>
+
+    <main class="content-area">
+      <header class="chapter-header">
+        <div class="chapter-eyebrow">Chương 02 • Tuần 1 (Ngày 3–7) • Quan trọng nhất</div>
+        <h1>Ownership, Borrowing &amp; Zero-Copy Slices</h1>
+        <p class="chapter-lead">
+          Đây là "siêu năng lực" làm nên tên tuổi của Rust. Nắm được 4 mục trong trang này là bạn đã vượt qua rào cản lớn nhất của người chuyển từ Python sang Rust.
+        </p>
+      </header>
+
+      <section class="syntax-summary">
+        <div class="summary-bar">
+          <div>Bảng Tóm tắt 4 Cách Truyền Dữ liệu trong Rust</div>
+          <span>Nhìn ký hiệu tham số biết ngay quyền hạn</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th class="col-rs">Cú pháp Rust</th>
+                <th>Ý nghĩa bộ nhớ</th>
+                <th>Khi nào sử dụng?</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code class="rs-pill">fn consume(data: Vec&lt;u8&gt;)</code></td>
+                <td><strong>Move (Chuyển quyền sở hữu)</strong>: Hàm nhận luôn dữ liệu và tự dọn RAM khi kết thúc.</td>
+                <td>Khi nơi gọi không cần dùng lại <code>data</code> nữa, hoặc đẩy dữ liệu sang luồng khác.</td>
+              </tr>
+              <tr>
+                <td><code class="rs-pill">fn inspect(data: &amp;[u8])</code></td>
+                <td><strong>Shared Borrow (Mượn chỉ đọc)</strong>: Chỉ truyền con trỏ nhẹ (16 bytes), không copy dữ liệu.</td>
+                <td><strong>Mặc định dùng nhiều nhất (80% các hàm):</strong> đọc log, tính thống kê, serialize JSON.</td>
+              </tr>
+              <tr>
+                <td><code class="rs-pill">fn mutate(data: &amp;mut Vec&lt;u8&gt;)</code></td>
+                <td><strong>Mutable Borrow (Mượn độc quyền ghi)</strong>: Cho phép sửa đổi trực tiếp dữ liệu của nơi gọi.</td>
+                <td>Khi cần thêm/xóa/sắp xếp dữ liệu tại chỗ (in-place) để tiết kiệm RAM.</td>
+              </tr>
+              <tr>
+                <td><code class="rs-pill">let copy = data.clone();</code></td>
+                <td><strong>Deep Copy tường minh</strong>: Cấp phát vùng nhớ mới trên Heap và chép toàn bộ nội dung sang.</td>
+                <td>Chỉ gọi khi thực sự cần 2 bản dữ liệu độc lập hoàn toàn.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Lesson 1 -->
+      <article class="lesson-block" id="move-vs-copy">
+        <div class="lesson-top">
+          <div>
+            <h2>2.1 `Move` vs `Copy`: Vì sao gán `b = a` trong Rust lại khóa biến `a`?</h2>
+            <p class="lesson-explain">
+              Trong Python, câu lệnh <code>b = a</code> khiến cả 2 biến cùng chỉ vào 1 danh sách trên Heap (dễ dẫn tới bug sửa <code>b</code> làm hỏng <code>a</code> ở nơi khác). Rust quy định: <strong>mỗi vùng nhớ trên Heap chỉ có đúng 1 chủ sở hữu tại một thời điểm</strong>. Khi gán hay truyền vào hàm, quyền sở hữu <em>chuyển hẳn (Move)</em> sang biến mới.
+            </p>
+          </div>
+        </div>
+        <div class="code-compare">
+          <div class="code-col py">
+            <div class="code-header"><span>PYTHON</span></div>
+            <pre><code># Cả a và b đều trỏ chung tới 1 list trên Heap!
+batch_a = ["evt_1", "evt_2"]
+batch_b = batch_a
+
+batch_b.append("evt_3")
+# Bug kinh điển: batch_a cũng bị dính "evt_3"!
+print(batch_a)  # ['evt_1', 'evt_2', 'evt_3']
+
+# Muốn tách riêng phải nhớ copy:
+batch_c = batch_a.copy()</code></pre>
+          </div>
+          <div class="code-col rs">
+            <div class="code-header"><span>RUST</span></div>
+            <pre><code>// 1. Kiểu nhỏ trên Stack (số, bool, char) tự động Copy cực rẻ:
+let port_a = 8080;
+let port_b = port_a; // Cả port_a và port_b đều dùng tiếp bình thường!
+
+// 2. Kiểu trên Heap (String, Vec, HashMap) thực hiện MOVE:
+let batch_a = vec!["evt_1", "evt_2"];
+let mut batch_b = batch_a; // Chủ sở hữu chuyển sang batch_b!
+// println!("{batch_a:?}"); // <- Bật dòng này sẽ báo lỗi ngay lúc compile!
+
+batch_b.push("evt_3");
+
+// Nếu thực sự muốn nhân bản vùng nhớ Heap, gọi `.clone()` rõ ràng:
+let batch_c = batch_b.clone();</code></pre>
+          </div>
+        </div>
+        <div class="lesson-notes">
+          <div class="note-card">
+            <span class="note-title">Lợi ích thực sự của Move</span>
+            Khi <code>batch_b</code> đi ra khỏi dấu <code>}</code> cuối hàm, Rust biết chắc chắn chỉ có mình nó giữ vùng nhớ đó nên giải phóng RAM ngay tức khắc mà không sợ giải phóng nhầm 2 lần (double-free) và không cần chạy Garbage Collector!
+          </div>
+          <div class="note-card warn">
+            <span class="note-title">Mẹo vượt qua giai đoạn mới học</span>
+            Truyền biến vào hàm <code>process(batch)</code> cũng giống hệt phép gán — nó <strong>Move</strong> biến vào hàm đó! Nếu muốn giữ lại biến để dùng tiếp ở dòng sau, hãy truyền tham chiếu mượn <code>process(&amp;batch)</code> (xem mục 2.2 ngay dưới đây).
+          </div>
+        </div>
+      </article>
+
+      <!-- Lesson 2 -->
+      <article class="lesson-block" id="borrowing-rules">
+        <div class="lesson-top">
+          <div>
+            <h2>2.2 Quy tắc Vàng của Borrowing: `&amp;T` (Đọc) vs `&amp;mut T` (Ghi)</h2>
+            <p class="lesson-explain">
+              Thay vì chuyển luôn quyền sở hữu, ta cho hàm khác <strong>"mượn"</strong> dữ liệu bằng dấu <code>&amp;</code>. Quy tắc của Borrow Checker giống hệt khóa đọc/ghi của Database: tại một thời điểm, bạn được có <strong>nhiều người mượn đọc (<code>&amp;T</code>)</strong> HOẶC <strong>duy nhất 1 người mượn ghi (<code>&amp;mut T</code>)</strong> — không bao giờ vừa đọc vừa ghi chồng chéo!
+            </p>
+          </div>
+        </div>
+        <div class="code-compare">
+          <div class="code-col py">
+            <div class="code-header"><span>PYTHON</span></div>
+            <pre><code># Lỗi runtime rất hay gặp trong Python khi vừa duyệt vừa sửa:
+scores = [45, 80, 30, 95]
+# Nếu sửa trực tiếp list trong khi đang giữ iterator có thể nhảy cóc phần tử!
+def normalize_in_place(vals: list[float]) -> None:
+    max_v = max(vals)
+    for i in range(len(vals)):
+        vals[i] = vals[i] / max_v</code></pre>
+          </div>
+          <div class="code-col rs">
+            <div class="code-header"><span>RUST</span></div>
+            <pre><code>fn find_max(vals: &[f64]) -> f64 {
+    // Mượn chỉ đọc: có thể gọi song song từ nhiều nơi an toàn
+    vals.iter().copied().fold(f64::NEG_INFINITY, f64::max)
+}
+
+fn normalize_in_place(vals: &mut [f64]) {
+    let max_v = find_max(vals); // Mượn đọc kết thúc ngay sau dòng này!
+    // Giờ được phép mượn ghi độc quyền từng phần tử `&mut x`:
+    for x in vals.iter_mut() {
+        *x /= max_v; // Dấu `*` ghi giá trị mới vào địa chỉ đang mượn
+    }
+}
+
+fn main() {
+    let mut scores = vec![45.0, 80.0, 30.0, 95.0];
+    normalize_in_place(&mut scores); // Nơi gọi cũng phải ghi rõ `&mut`!
+}</code></pre>
+          </div>
+        </div>
+        <div class="lesson-notes">
+          <div class="note-card">
+            <span class="note-title">Đọc code cực kỳ yên tâm</span>
+            Nhìn vào lời gọi <code>compute_metrics(&amp;records)</code>, bạn chắc chắn 100% mảng <code>records</code> không bị sửa đổi một bit nào. Chỉ khi thấy <code>&amp;mut records</code> thì mảng mới có thể thay đổi!
+          </div>
+          <div class="note-card warn">
+            <span class="note-title">Dấu `*` (Dereference) là gì?</span>
+            Khi <code>x</code> có kiểu <code>&amp;mut f64</code> (địa chỉ trỏ tới con số), dùng <code>*x = 1.0</code> nghĩa là "ghi số 1.0 vào ô nhớ mà <code>x</code> đang chỉ tới". (Khi gọi phương thức kiểu <code>vec.push(1)</code> thì dấu chấm <code>.</code> của Rust tự giải tham chiếu sẵn cho bạn rồi!).
+          </div>
+        </div>
+      </article>
+
+      <!-- Lesson 3 -->
+      <article class="lesson-block" id="string-vs-str">
+        <div class="lesson-top">
+          <div>
+            <h2>2.3 `String` vs `&amp;str`: Vũ khí Zero-Copy khi xử lý Chuỗi &amp; Data</h2>
+            <p class="lesson-explain">
+              Người từ Python sang hay bối rối vì sao Rust có tới 2 kiểu chuỗi. Thực chất rất đơn giản: <code>String</code> là bộ đệm văn bản trên Heap mà bạn sở hữu (giống <code>Vec&lt;u8&gt;</code>, thêm/nối chữ được); còn <code>&amp;str</code> chỉ là <strong>một khung cửa sổ (con trỏ + độ dài)</strong> nhìn vào bất kỳ đoạn văn bản nào có sẵn mà không cần copy chữ ra chỗ mới!
+            </p>
+          </div>
+        </div>
+        <div class="code-compare">
+          <div class="code-col py">
+            <div class="code-header"><span>PYTHON</span></div>
+            <pre><code>raw_row = "2026-12-03,/api/v1/ingest,200"
+
+# Cắt chuỗi tạo ra đối tượng str mới trên Heap:
+endpoint = raw_row[11:25]
+
+def is_api_route(path: str) -> bool:
+    return path.startswith("/api/")
+
+print(is_api_route(endpoint))
+print(is_api_route("/healthz"))</code></pre>
+          </div>
+          <div class="code-col rs">
+            <div class="code-header"><span>RUST</span></div>
+            <pre><code>// `String` được cấp phát trên Heap (ví dụ đọc từ file CSV hoặc body HTTP):
+let raw_row = String::from("2026-12-03,/api/v1/ingest,200");
+
+// `&str` chỉ trỏ từ byte 11 đến byte 25 của `raw_row` -> 0 byte cấp phát mới!
+let endpoint: &str = &raw_row[11..25];
+
+// QUY TẮC VÀNG: Hàm chỉ đọc chuỗi LUÔN nhận `&str` (không nhận `&String`)
+// để truyền được cả `String` lẫn chuỗi tĩnh `"..."`!
+fn is_api_route(path: &str) -> bool {
+    path.starts_with("/api/")
+}
+
+println!("{}", is_api_route(&raw_row));  // Truyền &String -> tự khớp sang &str!
+println!("{}", is_api_route(endpoint));  // Truyền slice &str
+println!("{}", is_api_route("/healthz"));// Truyền chuỗi hằng &str</code></pre>
+          </div>
+        </div>
+        <div class="lesson-notes">
+          <div class="note-card">
+            <span class="note-title">Đổi qua lại giữa `String` và `&amp;str`</span>
+            Từ <code>String</code> sang <code>&amp;str</code>: cực rẻ (0 phí), chỉ cần đặt dấu <code>&amp;s</code> hoặc <code>s.as_str()</code>.<br/>
+            Từ <code>&amp;str</code> sang <code>String</code> (cấp phát Heap): gọi <code>s.to_string()</code> hoặc <code>String::from(s)</code>.
+          </div>
+          <div class="note-card warn">
+            <span class="note-title">Khi nào struct dùng `String`, khi nào dùng `&amp;str`?</span>
+            Mới học hoặc viết struct dữ liệu API/DB thông thường: hãy dùng <code>String</code> trong struct (để struct tự sở hữu dữ liệu, không cần gắn lifetime <code>'a</code>). Chỉ dùng <code>&amp;'a str</code> trong struct khi cần tối ưu parse zero-copy như bài <code>mini_csv_stats</code>!
+          </div>
+        </div>
+      </article>
+
+      <!-- Lesson 4 -->
+      <article class="lesson-block" id="array-slices">
+        <div class="lesson-top">
+          <div>
+            <h2>2.4 Lát cắt Mảng `&amp;[T]` (Tương tự Slicing `arr[a:b]` nhưng không Copy!)</h2>
+            <p class="lesson-explain">
+              Trong Python chuẩn, <code>sub = my_list[100:5000]</code> tạo ra một <code>list</code> mới và copy 4.900 con trỏ sang vùng nhớ mới! Trong Rust, <code>&amp;my_vec[100..5000]</code> có kiểu <code>&amp;[T]</code> — nó nhìn trực tiếp vào 4.900 phần tử gốc trong thời gian <code>O(1)</code> tức thì!
+            </p>
+          </div>
+        </div>
+        <div class="code-compare">
+          <div class="code-col py">
+            <div class="code-header"><span>PYTHON</span></div>
+            <pre><code>latencies = [12.0, 18.5, 45.0, 210.0, 15.0]
+
+# Copy ra một list mới gồm 3 phần tử giữa:
+window = latencies[1:4]
+print(sum(window))</code></pre>
+          </div>
+          <div class="code-col rs">
+            <div class="code-header"><span>RUST</span></div>
+            <pre><code>fn sum_window(slice: &[f64]) -> f64 {
+    slice.iter().sum()
+}
+
+fn main() {
+    let latencies = vec![12.0, 18.5, 45.0, 210.0, 15.0];
+
+    // Mượn lát cắt từ chỉ số 1 đến 3 (0 byte copy!):
+    let window: &[f64] = &latencies[1..4];
+    println!("{}", sum_window(window));
+
+    // Cũng truyền được cả mảng cố định trên Stack vào cùng hàm đó:
+    let fixed_arr = [1.0, 2.0, 3.0];
+    println!("{}", sum_window(&fixed_arr));
+}</code></pre>
+          </div>
+        </div>
+        <div class="lesson-notes">
+          <div class="note-card">
+            <span class="note-title">Quy tắc viết chữ ký hàm sạch</span>
+            Giống như ưu tiên <code>&amp;str</code> hơn <code>&amp;String</code>, khi hàm chỉ cần duyệt đọc danh sách phần tử, hãy viết tham số là <code>items: &amp;[T]</code> thay vì <code>items: &amp;Vec&lt;T&gt;</code>.
+          </div>
+          <div class="note-card warn">
+            <span class="note-title">Tránh crash khi cắt vượt độ dài</span>
+            <code>&amp;latencies[1..99]</code> sẽ panic nếu mảng ngắn hơn 99 phần tử. Với dữ liệu bên ngoài truyền vào, hãy dùng <code>latencies.get(1..99)</code> — trả về <code>Option&lt;&amp;[f64]&gt;</code> an toàn tuyệt đối!
+          </div>
+        </div>
+      </article>
+
+      <nav class="pager" id="chapterPager"></nav>
+    </main>
+  </div>
+
+  <script src="rosetta.js"></script>
+</body>
+</html>

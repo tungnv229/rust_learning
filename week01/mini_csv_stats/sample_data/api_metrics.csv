@@ -1,0 +1,9 @@
+timestamp,endpoint,status_code,latency_ms,payload_bytes
+2026-12-03T09:00:01Z,/api/v1/ingest,200,12.5,4096
+2026-12-03T09:00:02Z,/api/v1/ingest,200,18.0,8192
+2026-12-03T09:00:03Z,/api/v1/query,200,45.2,1024
+2026-12-03T09:00:04Z,/api/v1/ingest,503,250.0,512
+2026-12-03T09:00:05Z,/api/v1/health,200,1.8,64
+2026-12-03T09:00:06Z,/api/v1/query,422,8.4,256
+2026-12-03T09:00:07Z,/api/v1/ingest,200,15.1,16384
+2026-12-03T09:00:08Z,/api/v1/export,200,180.5,65536

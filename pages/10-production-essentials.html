@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chương 10: HTTP Client, Config, Logging, DateTime &amp; Test | Python ↔ Rust</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="rosetta.css" />
+</head>
+<body data-page="ch10">
+
+  <header class="topbar">
+    <a class="brand" href="../python_to_rust_rosetta.html">
+      <span class="brand-badge">PY → RS</span>
+      <span class="brand-title">Python ↔ Rust Rosetta Manual</span>
+    </a>
+    <div class="topbar-right">
+      <div class="progress-pill">
+        <span id="globalProgressText">0/42 mục</span>
+        <div class="progress-track"><div class="progress-fill" id="globalProgressFill"></div></div>
+      </div>
+      <button class="btn" id="themeToggleBtn" type="button">Sáng / Tối</button>
+    </div>
+  </header>
+
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="sidebar-label">Tìm nhanh toàn bộ sổ tay</div>
+      <div class="sidebar-search-wrap" id="sidebarSearchWrap"></div>
+      <div class="sidebar-label">Lộ trình 10 Chương</div>
+      <ul class="nav-list" id="sidebarNav"></ul>
+      <div id="pageTocWrap">
+        <div class="sidebar-label">Trong trang này</div>
+        <ul class="toc-list" id="pageToc"></ul>
+      </div>
+    </aside>
+
+    <main class="content-area">
+      <header class="chapter-header">
+        <div class="chapter-eyebrow">Chương 10 • Bộ đồ nghề Hàng ngày của Kỹ sư Backend &amp; Data</div>
+        <h1>HTTP Client, `.env` Config, Logging, DateTime, CLI &amp; Testing</h1>
+        <p class="chapter-lead">
+          Khi bắt tay vào một dự án thực tế, ngoài Web Framework và Database bạn luôn cần gọi API bên thứ ba, đọc file <code>.env</code>, xử lý múi giờ, ghi log JSON và viết test tự động. Đây là bảng quy đổi trọn bộ các thư viện đó.
+        </p>
+      </header>
+
+      <section class="syntax-summary">
+        <div class="summary-bar">
+          <div>Bảng Quy đổi Nhanh "Bộ Đồ Nghề Hàng Ngày"</div>
+          <span>7 thư viện Python quen thuộc sang Rust</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Tác vụ</th>
+                <th class="col-py">Python</th>
+                <th class="col-rs">Rust</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>HTTP Client</strong></td>
+                <td><code class="py-pill">requests</code> / <code class="py-pill">httpx.AsyncClient</code></td>
+                <td><code class="rs-pill">reqwest::Client</code> (async + connection pool sẵn)</td>
+              </tr>
+              <tr>
+                <td><strong>Đọc file `.env` &amp; Config</strong></td>
+                <td><code class="py-pill">python-dotenv</code> + <code class="py-pill">pydantic-settings</code></td>
+                <td><code class="rs-pill">dotenvy</code> + <code class="rs-pill">envy</code> (hoặc crate <code class="rs-pill">config</code>)</td>
+              </tr>
+              <tr>
+                <td><strong>Ngày giờ &amp; UUID</strong></td>
+                <td><code class="py-pill">datetime</code> + <code class="py-pill">uuid.uuid4()</code></td>
+                <td><code class="rs-pill">chrono</code> (hoặc <code class="rs-pill">jiff</code>) + <code class="rs-pill">uuid::Uuid::new_v4()</code></td>
+              </tr>
+              <tr>
+                <td><strong>Đường dẫn File hệ thống</strong></td>
+                <td><code class="py-pill">pathlib.Path("data") / "out.parquet"</code></td>
+                <td><code class="rs-pill">Path::new("data").join("out.parquet")</code></td>
+              </tr>
+              <tr>
+                <td><strong>Structured Logging</strong></td>
+                <td><code class="py-pill">logging</code> / <code class="py-pill">structlog</code> / <code class="py-pill">loguru</code></td>
+                <td><code class="rs-pill">tracing</code> + <code class="rs-pill">tracing-subscriber</code></td>
+              </tr>
+              <tr>
+                <td><strong>CLI Tool tham số dòng lệnh</strong></td>
+                <td><code class="py-pill">typer</code> / <code class="py-pill">click</code> / <code class="py-pill">argparse</code></td>
+                <td><code class="rs-pill">clap</code> (với <code>#[derive(Parser)]</code> cực đẹp)</td>
+              </tr>
+              <tr>
+                <td><strong>Unit &amp; Async Testing</strong></td>
+                <td><code class="py-pill">pytest</code> + <code class="py-pill">pytest-asyncio</code></td>
+                <td>Tích hợp sẵn <code class="rs-pill">#[test]</code> + <code class="rs-pill">#[tokio::test]</code></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Lesson 1 -->
+      <article class="lesson-block" id="reqwest-http-client">
+        <div class="lesson-top">
+          <div>
+            <h2>10.1 Gọi API bên ngoài: `httpx` / `requests` sang `reqwest::Client`</h2>
+            <p class="lesson-explain">
+              <code>reqwest</code> là thư viện HTTP client tiêu chuẩn vàng của Rust: hỗ trợ sẵn HTTP/2, TLS, Bearer Auth, Timeout và parse thẳng JSON trả về thành <code>struct</code> nhờ tích hợp sâu với <code>serde</code>!
+            </p>
+          </div>
+        </div>
+        <div class="code-compare">
+          <div class="code-col py">
+            <div class="code-header"><span>PYTHON (HTTPX ASYNC)</span></div>
+            <pre><code>import httpx
+
+async with httpx.AsyncClient(timeout=10.0) as client:
+    resp = await client.post(
+        "https://api.partner.com/v1/enrich",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"ip": "1.2.3.4"},
+    )
+    resp.raise_for_status()
+    data = resp.json()</code></pre>
+          </div>
+          <div class="code-col rs">
+            <div class="code-header"><span>RUST (`cargo add reqwest --features json,rustls-tls`)</span></div>
+            <pre><code>use reqwest::Client;
+use std::time::Duration;
+
+// Tạo `Client` 1 lần duy nhất và tái sử dụng (bên trong có sẵn Connection Pool!):
+let client = Client::builder()
+    .timeout(Duration::from_secs(10))
+    .build()?;
+
+let data: EnrichResponse = client
+    .post("https://api.partner.com/v1/enrich")
+    .bearer_auth(token)
+    .json(&serde_json::json!({ "ip": "1.2.3.4" }))
+    .send()
+    .await?
+    .error_for_status()? // Tương đương `resp.raise_for_status()`!
+    .json()
+    .await?;</code></pre>
+          </div>
+        </div>
+        <div class="lesson-notes">
+          <div class="note-card">
+            <span class="note-title">Đừng tạo `Client::new()` lại trong mỗi lần gọi hàm!</span>
+            Giống như không nên mở lại <code>httpx.AsyncClient()</code> ở từng request, hãy khởi tạo <code>reqwest::Client</code> 1 lần ở <code>main</code> rồi đặt vào <code>AppState</code> (<code>Client</code> bọc sẵn <code>Arc</code> nên <code>.clone()</code> siêu nhẹ!).
+          </div>
+          <div class="note-card warn">
+            <span class="note-title">Gọi đồng thời 1.000 URL có giới hạn số luồng (Concurrency Limit)</span>
+            Kết hợp <code>futures::stream::iter(urls).map(|u| fetch(&amp;client, u)).buffer_unordered(50).collect().await</code> — chạy đúng tối đa 50 request song song cực mượt mà không làm sập server đích!
+          </div>
+        </div>
+      </article>
+
+      <!-- Lesson 2 -->
+      <article class="lesson-block" id="env-chrono-path">
+        <div class="lesson-top">
+          <div>
+            <h2>10.2 Cấu hình `.env`, Ngày giờ `chrono` &amp; Đường dẫn `PathBuf`</h2>
+            <p class="lesson-explain">
+              3 tiện ích nền tảng xuất hiện trong hầu hết mọi file khởi động của dự án Data &amp; API: nạp cấu hình từ biến môi trường kiểm tra kiểu chặt chẽ, đánh dấu thời gian chuẩn UTC ISO-8601, và ghép đường dẫn file đa nền tảng.
+            </p>
+          </div>
+        </div>
+        <div class="code-compare">
+          <div class="code-col py">
+            <div class="code-header"><span>PYTHON (`dotenv` + `datetime` + `pathlib`)</span></div>
+            <pre><code>import os
+from datetime import datetime, timezone
+from pathlib import Path
+from dotenv import load_dotenv
+
+load_dotenv()
+port = int(os.getenv("PORT", "8080"))
+
+now = datetime.now(timezone.utc)
+out_file = Path("data") / now.strftime("%Y-%m-%d") / "events.parquet"</code></pre>
+          </div>
+          <div class="code-col rs">
+            <div class="code-header"><span>RUST (`dotenvy` + `chrono` + `std::path::PathBuf`)</span></div>
+            <pre><code>use chrono::Utc;
+use std::path::PathBuf;
+
+// Nạp file `.env` (nếu có trên máy dev; trên production dùng biến môi trường thật):
+let _ = dotenvy::dotenv();
+
+let port: u16 = std::env::var("PORT")
+    .ok()
+    .and_then(|s| s.parse().ok())
+    .unwrap_or(8080);
+
+let now = Utc::now(); // Kiểu `DateTime<Utc>` tích hợp sẵn với cả Serde lẫn SQLx!
+let date_folder = now.format("%Y-%m-%d").to_string();
+let out_file: PathBuf = PathBuf::from("data")
+    .join(date_folder)
+    .join("events.parquet");</code></pre>
+          </div>
+        </div>
+        <div class="lesson-notes">
+          <div class="note-card">
+            <span class="note-title">Tương đương `pydantic-settings` cho dự án lớn</span>
+            Nếu có 15–20 biến môi trường, hãy dùng crate <strong><code>envy</code></strong>: chỉ cần viết <code>#[derive(Deserialize)] struct Settings { database_url: String, port: u16 }</code> rồi gọi <code>envy::from_env::&lt;Settings&gt;()?</code> là nạp toàn bộ biến môi trường vào struct trong 1 dòng!
+          </div>
+          <div class="note-card warn">
+            <span class="note-title">Phân biệt `Path` và `PathBuf`</span>
+            Hoàn toàn giống cặp đôi <code>&amp;str</code> và <code>String</code>: hàm chỉ đọc đường dẫn thì nhận tham số <code>path: &amp;Path</code>, còn khi tạo/ghép đường dẫn mới sở hữu riêng thì dùng <code>PathBuf</code>!
+          </div>
+        </div>
+      </article>
+
+      <!-- Lesson 3 -->
+      <article class="lesson-block" id="tracing-logging">
+        <div class="lesson-top">
+          <div>
+            <h2>10.3 Ghi Log &amp; Đo Độ trễ Hàm Tự động: `logging` sang `tracing`</h2>
+            <p class="lesson-explain">
+              Trong hệ thống bất đồng bộ chạy hàng nghìn request cùng lúc, câu lệnh <code>print()</code> hay log chữ thuần sẽ bị trộn lẫn lộn không biết dòng log nào thuộc về request của user nào. Crate <strong><code>tracing</code></strong> tự động đính kèm <code>request_id</code>, tham số hàm và thời gian chạy dưới dạng JSON cấu trúc!
+            </p>
+          </div>
+        </div>
+        <div class="code-compare">
+          <div class="code-col py">
+            <div class="code-header"><span>PYTHON (`logging` / `loguru`)</span></div>
+            <pre><code>import logging
+
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
+
+async def sync_account(account_id: int) -> None:
+    logger.info("Bắt đầu đồng bộ account_id=%s", account_id)
+    # ...</code></pre>
+          </div>
+          <div class="code-col rs">
+            <div class="code-header"><span>RUST (`tracing` + `#[instrument]`)</span></div>
+            <pre><code>use tracing::{error, info, instrument};
+
+// Gắn `#[instrument]`: tự động tạo Span đính kèm `account_id` vào MỌI dòng log
+// phát ra bên trong hàm này (kể cả các hàm con được `.await` bên dưới)!
+#[instrument(skip(pool))]
+pub async fn sync_account(pool: &PgPool, account_id: i64) {
+    info!(rows_limit = 500, "Bắt đầu đồng bộ dữ liệu");
+    if let Err(err) = run_job(pool, account_id).await {
+        error!(error = %err, "Đồng bộ thất bại");
+    }
+}
+
+// Khởi tạo 1 lần ở đầu hàm `main()` (điều chỉnh mức log qua biến `RUST_LOG=info`):
+// tracing_subscriber::fmt().with_env_filter("info").init();</code></pre>
+          </div>
+        </div>
+        <div class="lesson-notes">
+          <div class="note-card">
+            <span class="note-title">Ký hiệu `%` và `?` trong macro `info!`, `error!`</span>
+            • <code>error = %err</code>: Định dạng biến bằng trait <code>Display</code> (dễ đọc cho người).<br/>
+            • <code>payload = ?req</code>: Định dạng biến bằng trait <code>Debug</code> (chi tiết kỹ thuật).
+          </div>
+          <div class="note-card warn">
+            <span class="note-title">Nhớ `skip(pool, password)` trên `#[instrument]`</span>
+            Mặc định <code>#[instrument]</code> sẽ ghi lại tất cả các tham số đầu vào của hàm vào log; hãy luôn thêm <code>skip(password, token, pool)</code> để bảo mật thông tin nhạy cảm!
+          </div>
+        </div>
+      </article>
+
+      <!-- Lesson 4 -->
+      <article class="lesson-block" id="clap-and-testing">
+        <div class="lesson-top">
+          <div>
+            <h2>10.4 Viết CLI Tool với `clap` &amp; Viết Test với `#[test]` / `#[tokio::test]`</h2>
+            <p class="lesson-explain">
+              Rust là ngôn ngữ số 1 thế giới hiện nay để viết các công cụ dòng lệnh (như <code>uv</code>, <code>ruff</code>, <code>ripgrep</code> mà bạn đang dùng bên Python!) nhờ thư viện <strong><code>clap</code></strong>. Và tuyệt vời hơn nữa: trình chạy test đã được tích hợp sẵn ngay trong <code>cargo test</code> mà không cần cài thêm <code>pytest</code>!
+            </p>
+          </div>
+        </div>
+        <div class="code-compare">
+          <div class="code-col py">
+            <div class="code-header"><span>PYTHON (`typer` + `pytest`)</span></div>
+            <pre><code># 1. CLI với Typer:
+def main(input_csv: str, workers: int = 4) -> None:
+    ...
+
+# 2. Test với Pytest (`pytest -q`):
+import pytest
+
+@pytest.mark.asyncio
+async def test_fetch_status():
+    res = await check_health()
+    assert res == "ok"</code></pre>
+          </div>
+          <div class="code-col rs">
+            <div class="code-header"><span>RUST (`clap` DERIVE + `cargo test`)</span></div>
+            <pre><code>use clap::Parser;
+
+// 1. Tự động sinh `--help`, kiểm tra kiểu và giá trị mặc định:
+#[derive(Parser, Debug)]
+#[command(about = "Công cụ ETL tốc độ cao")]
+struct CliArgs {
+    #[arg(short, long)]
+    input_csv: String,
+
+    #[arg(short, long, default_value_t = 4)]
+    workers: usize,
+}
+
+// 2. Viết Unit Test & Async Test ngay cuối file (chỉ biên dịch khi chạy `cargo test`!):
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn test_fetch_status() {
+        let res = check_health().await;
+        assert_eq!(res, "ok");
+    }
+}</code></pre>
+          </div>
+        </div>
+        <div class="lesson-notes">
+          <div class="note-card">
+            <span class="note-title">Các lệnh `cargo test` hữu ích nhất</span>
+            • Chạy toàn bộ test: <code>cargo test</code><br/>
+            • Chỉ chạy test có tên chứa chữ <code>health</code>: <code>cargo test health</code><br/>
+            • Hiện cả dòng <code>println!</code> khi test pass (giống <code>pytest -s</code>): <code>cargo test -- --nocapture</code>
+          </div>
+          <div class="note-card warn">
+            <span class="note-title">Build bản Production tốc độ tối đa: `--release`!</span>
+            <strong>Đừng bao giờ benchmark trên bản `cargo run` mặc định!</strong> Bản mặc định (debug) tắt tối ưu để biên dịch nhanh. Khi đo tốc độ hoặc deploy thật, luôn chạy <code>cargo build --release</code> (nhanh hơn bản debug từ <strong>10 đến 50 lần</strong>!).
+          </div>
+        </div>
+      </article>
+
+      <nav class="pager" id="chapterPager"></nav>
+    </main>
+  </div>
+
+  <script src="rosetta.js"></script>
+</body>
+</html>

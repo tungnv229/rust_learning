@@ -1,0 +1,13 @@
+[workspace]
+resolver = "2"
+members = [
+    "week01/day01_python_to_rust",
+    "week01/mini_csv_stats",
+]
+exclude = [
+    "rustlings",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"

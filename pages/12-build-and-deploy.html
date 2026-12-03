@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chương 12: Build &amp; Deploy lên Server | Python ↔ Rust</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="rosetta.css" />
+</head>
+<body data-page="ch12">
+
+  <header class="topbar">
+    <a class="brand" href="../python_to_rust_rosetta.html">
+      <span class="brand-badge">PY → RS</span>
+      <span class="brand-title">Python ↔ Rust Rosetta Manual</span>
+    </a>
+    <div class="topbar-right">
+      <div class="progress-pill">
+        <span id="globalProgressText">0/52 mục</span>
+        <div class="progress-track"><div class="progress-fill" id="globalProgressFill"></div></div>
+      </div>
+      <button class="btn" id="themeToggleBtn" type="button">Sáng / Tối</button>
+    </div>
+  </header>
+
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="sidebar-label">Tìm nhanh toàn sổ tay</div>
+      <div class="sidebar-search-wrap" id="sidebarSearchWrap"></div>
+      <div class="sidebar-label">Lộ trình 12 Chương</div>
+      <ul class="nav-list" id="sidebarNav"></ul>
+      <div id="pageTocWrap">
+        <div class="sidebar-label">Trong trang này</div>
+        <ul class="toc-list" id="pageToc"></ul>
+      </div>
+    </aside>
+
+    <main class="content-area">
+      <header class="chapter-header">
+        <div class="chapter-eyebrow">Chương 12 • Docker • VPS Linux • systemd • CI/CD</div>
+        <h1>Đóng gói &amp; Deploy Service Rust lên Server Thực tế</h1>
+        <p class="chapter-lead">
+          Nếu việc biên dịch Rust hơi mất thời gian lúc code thì bước <strong>Deploy lên Server chính là phần thưởng ngọt ngào nhất</strong>: không còn lỗi lệch phiên bản Python, không cần cài <code>venv</code> trên server, không cần Gunicorn quản lý đa tiến trình, và Docker image nhẹ hơn tới <strong>20–40 lần</strong>!
+        </p>
+      </header>
+
+      <section class="syntax-summary">
+        <div class="summary-bar">
+          <div>Bảng So sánh Thực tế khi Vận hành trên Server (Python vs Rust)</div>
+          <span>Lý do các công ty chuyển tầng API nóng sang Rust</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Tiêu chí vận hành</th>
+                <th class="col-py">FastAPI / Python Production</th>
+                <th class="col-rs">Axum / Rust Production</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Thứ copy lên Server</strong></td>
+                <td>Trình thông dịch Python + thư mục <code>.venv</code> hàng trăm gói C-extension.</td>
+                <td><strong>Đúng 1 file binary duy nhất</strong> (ví dụ <code>./my-api</code> nặng ~12MB).</td>
+              </tr>
+              <tr>
+                <td><strong>Kích thước Docker Image</strong></td>
+                <td>Thường từ <strong>450 MB – 1.4 GB</strong> (đặc biệt khi có Pandas/Arrow).</td>
+                <td>Chỉ <strong>20 MB – 35 MB</strong> (với Distroless hoặc Debian Slim).</td>
+              </tr>
+              <tr>
+                <td><strong>Tận dụng đa nhân CPU</strong></td>
+                <td>Phải bật <code>gunicorn -w 4 -k UvicornWorker</code> (nhân 4 lần lượng RAM tiêu thụ!).</td>
+                <td><strong>Không cần Gunicorn!</strong> 1 tiến trình Tokio tự động chia tải ra toàn bộ nhân CPU.</td>
+              </tr>
+              <tr>
+                <td><strong>Thời gian Cold Start</strong></td>
+                <td>1.5 – 5 giây (import thư viện nặng).</td>
+                <td><strong>3 – 15 mili-giây</strong> (scale-to-zero trên Cloud Run / Lambda cực đỉnh).</td>
+              </tr>
+              <tr>
+                <td><strong>RAM tiêu thụ lúc rỗi</strong></td>
+                <td>~120 MB – 400 MB cho cụm 4 workers.</td>
+                <td><strong>~12 MB – 25 MB</strong> cho toàn bộ server.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Lesson 1 -->
+      <article class="lesson-block" id="process-model-server">
+        <div class="lesson-top">
+          <div>
+            <h2>12.1 Mô hình Chạy trên Server: Quên `Gunicorn -w 4` đi!</h2>
+            <p class="lesson-explain">
+              Người từ Python sang hay hỏi: <em>"Trên server 8 CPU tôi có cần bật 8 tiến trình Rust giống Gunicorn workers không?"</em> Câu trả lời là <strong>KHÔNG!</strong> Mặc định <code>#[tokio::main]</code> tự phát hiện máy chủ có 8 vCPU và khởi tạo sẵn 8 OS worker threads dùng chung 1 vùng RAM và 1 Connection Pool duy nhất!
+            </p>
+          </div>
+        </div>
+        <div class="code-compare">
+          <div class="code-col py">
+            <div class="code-header"><span>PYTHON (PHẢI NHÂN BẢN NHIỀU PROCESS VÌ KHÓA GIL)</span></div>
+            <pre><code># Server 4 vCPU -> bật 4 process độc lập:
+# Nếu mỗi worker mở PgPool(20 connections) -> ngốn tới 80 kết nối DB!
+gunicorn app.main:app \
+  --workers 4 \
+  --worker-class uvicorn.workers.UvicornWorker \
+  --bind 0.0.0.0:8080</code></pre>
+          </div>
+          <div class="code-col rs">
+            <div class="code-header"><span>RUST (1 BINARY DUY NHẤT CHẠY FULL ĐA NHÂN)</span></div>
+            <pre><code># Build bản tối ưu:
+cargo build --release
+
+# Chạy trực tiếp 1 tiến trình duy nhất!
+# Tokio tự mở số worker threads = số nhân CPU của server,
+# chia sẻ chung đúng 1 PgPool(20 connections) siêu tiết kiệm:
+RUST_LOG=info ./target/release/my-api</code></pre>
+          </div>
+        </div>
+        <div class="lesson-notes">
+          <div class="note-card">
+            <span class="note-title">Cần giới hạn số nhân CPU cho Tokio trong Container nhỏ?</span>
+            Bạn có thể truyền biến môi trường <code>TOKIO_WORKER_THREADS=2</code> hoặc viết <code>#[tokio::main(worker_threads = 2)]</code> nếu chạy trên pod Kubernetes giới hạn CPU nhỏ.
+          </div>
+          <div class="note-card warn">
+            <span class="note-title">Luôn bind vào `0.0.0.0` (không phải `127.0.0.1`) khi chạy trong Docker!</span>
+            Trong Docker container, lắng nghe ở <code>127.0.0.1:8080</code> sẽ khiến bên ngoài container không gọi vào được; hãy cấu hình mặc định <code>LISTEN_ADDR=0.0.0.0:8080</code>.
+          </div>
+        </div>
+      </article>
+
+      <!-- Lesson 2 -->
+      <article class="lesson-block" id="dockerfile-cargo-chef">
+        <div class="lesson-top">
+          <div>
+            <h2>12.2 Multi-Stage `Dockerfile` Chuẩn Vàng (Cache nhanh gấp 10x + Image 25MB)</h2>
+            <p class="lesson-explain">
+              Sai lầm phổ biến nhất khi viết <code>Dockerfile</code> cho Rust là chỉ <code>COPY . .</code> rồi <code>cargo build --release</code> — khiến mỗi lần sửa 1 dòng code là Docker phải compile lại hàng trăm crate từ đầu mất 5 phút! Công thức chuẩn công nghiệp là dùng <strong><code>cargo-chef</code></strong> để tách riêng tầng cache thư viện, rồi chép đúng 1 file binary sang <strong>Distroless image</strong> siêu nhỏ và siêu bảo mật.
+            </p>
+          </div>
+        </div>
+        <div class="code-compare">
+          <div class="code-col py">
+            <div class="code-header"><span>PYTHON DOCKERFILE (~600MB)</span></div>
+            <pre><code>FROM python:3.12-slim
+
+WORKDIR /app
+COPY pyproject.toml uv.lock ./
+RUN pip install uv && uv sync --frozen --no-dev
+
+COPY app ./app
+EXPOSE 8080
+CMD ["uv", "run", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8080"]</code></pre>
+          </div>
+          <div class="code-col rs">
+            <div class="code-header"><span>RUST MULTI-STAGE DOCKERFILE (~25MB, REBUILD TRONG 15 GIÂY!)</span></div>
+            <pre><code># Tầng 1: Trích xuất khung dependencies (giống copy uv.lock)
+FROM lukemathwalker/cargo-chef:latest-rust-1 AS chef
+WORKDIR /app
+
+FROM chef AS planner
+COPY . .
+RUN cargo chef prepare --recipe-path recipe.json
+
+# Tầng 2: Biên dịch dependencies (ĐƯỢC DOCKER CACHE LẠI 100%!) + biên dịch code của bạn
+FROM chef AS builder
+COPY --from=planner /app/recipe.json recipe.json
+RUN cargo chef cook --release --recipe-path recipe.json
+COPY . .
+RUN cargo build --release --bin my-api
+
+# Tầng 3: Image chạy thật SIÊU NHẸ (~25MB, không có shell -> chống RCE tuyệt đối!)
+FROM gcr.io/distroless/cc-debian12:nonroot
+WORKDIR /app
+COPY --from=builder /app/target/release/my-api /app/my-api
+EXPOSE 8080
+ENTRYPOINT ["/app/my-api"]</code></pre>
+          </div>
+        </div>
+        <div class="lesson-notes">
+          <div class="note-card">
+            <span class="note-title">Luôn dùng `rustls` thay vì `openssl` để đóng gói Docker trơn tru!</span>
+            Khi cài <code>reqwest</code> hoặc <code>sqlx</code>, hãy bật feature <code>rustls-tls</code> (TLS viết thuần bằng Rust) thay vì <code>native-tls</code> để không bao giờ gặp lỗi thiếu file <code>libssl.so</code> trên container tối giản!
+          </div>
+          <div class="note-card warn">
+            <span class="note-title">Đừng quên tạo file `.dockerignore`!</span>
+            Tạo file <code>.dockerignore</code> có dòng <code>target/</code> và <code>.git/</code> để tránh Docker đẩy hàng GB thư mục <code>target</code> từ máy Mac vào daemon khi build!
+          </div>
+        </div>
+      </article>
+
+      <!-- Lesson 3 -->
+      <article class="lesson-block" id="cross-compile-mac-to-linux">
+        <div class="lesson-top">
+          <div>
+            <h2>12.3 Deploy Không cần Docker: Build trên Mac M1–M4 → `scp` 1 File lên VPS Linux!</h2>
+            <p class="lesson-explain">
+              Với VPS nhỏ (1GB RAM trên DigitalOcean, Hetzner, Vultr, EC2), bạn thậm chí <strong>không cần cài Docker trên server</strong>! Dùng công cụ <strong><code>cargo-zigbuild</code></strong> trên máy Mac để xuất thẳng ra một <strong>Static Linux Binary (`musl`)</strong> không phụ thuộc bất kỳ thư viện C nào của hệ điều hành, copy 1 file lên VPS là chạy vĩnh viễn!
+            </p>
+          </div>
+        </div>
+        <div class="code-compare">
+          <div class="code-col py">
+            <div class="code-header"><span>PYTHON TRÊN VPS (NHIỀU BƯỚC CÀI MÔI TRƯỜNG)</span></div>
+            <pre><code># Phải SSH vào VPS kéo code, cài Python, build wheel, sync venv:
+ssh deploy@vps "cd /opt/my-api && git pull && uv sync --frozen"
+ssh deploy@vps "sudo systemctl restart my-api"</code></pre>
+          </div>
+          <div class="code-col rs">
+            <div class="code-header"><span>RUST (BUILD TRÊN MÁY MAC -> COPY ĐÚNG 1 FILE LÊN VPS!)</span></div>
+            <pre><code># Cài 1 lần duy nhất trên máy Mac của bạn:
+brew install zig
+cargo install cargo-zigbuild
+rustup target add x86_64-unknown-linux-musl
+
+# Mỗi lần muốn deploy lên VPS Ubuntu/Debian (x86_64):
+# 1. Xuất ra 1 file static Linux duy nhất ngay trên máy Mac:
+cargo zigbuild --release --target x86_64-unknown-linux-musl
+
+# 2. Đẩy đúng 1 file ~12MB đó lên VPS và restart trong 1 giây:
+scp target/x86_64-unknown-linux-musl/release/my-api deploy@vps:/opt/my-api/my-api.new
+ssh deploy@vps "mv /opt/my-api/my-api.new /opt/my-api/my-api && sudo systemctl restart my-api"</code></pre>
+          </div>
+        </div>
+        <div class="lesson-notes">
+          <div class="note-card">
+            <span class="note-title">Vì sao phải `mv my-api.new my-api`?</span>
+            Trên Linux, bạn không thể ghi đè trực tiếp lên một file binary đang chạy (<code>Text file busy</code>). Upload ra tên tạm <code>.new</code> rồi dùng lệnh nguyên tử <code>mv</code> thay thế sau đó <code>systemctl restart</code> giúp thời gian gián đoạn gần như bằng <strong>0 mili-giây</strong>!
+          </div>
+          <div class="note-card warn">
+            <span class="note-title">Nếu VPS của bạn là chip ARM (AWS Graviton / Hetzner Ampere)?</span>
+            Chỉ cần đổi target từ <code>x86_64-unknown-linux-musl</code> sang <code>aarch64-unknown-linux-musl</code> (cùng kiến trúc ARM64 với máy Mac nên build còn nhanh hơn nữa!).
+          </div>
+        </div>
+      </article>
+
+      <!-- Lesson 4 -->
+      <article class="lesson-block" id="systemd-reverse-proxy">
+        <div class="lesson-top">
+          <div>
+            <h2>12.4 Cấu hình `systemd` + `Caddy` / `Nginx` Chuẩn Bảo mật trên VPS Linux</h2>
+            <p class="lesson-explain">
+              Trên server Linux bare-metal/VPS, ta giao cho <strong><code>systemd</code></strong> canh giữ tiến trình (tự bật lại sau 2 giây nếu gặp sự cố, tự khởi chạy khi reboot server, thu gom log) và đặt <strong>Caddy</strong> (hoặc Nginx) phía trước để tự động cấp chứng chỉ HTTPS miễn phí.
+            </p>
+          </div>
+        </div>
+        <div class="code-compare">
+          <div class="code-col py">
+            <div class="code-header"><span>CADDYFILE (TỰ ĐỘNG HTTPS + REVERSE PROXY)</span></div>
+            <pre><code># File: /etc/caddy/Caddyfile
+# Caddy tự động xin SSL Let's Encrypt, bật HTTP/2 & HTTP/3!
+api.yourdomain.com {
+    encode zstd gzip
+    reverse_proxy 127.0.0.1:8080
+}
+
+# Hoặc nếu dùng Nginx (`/etc/nginx/conf.d/api.conf`):
+# location / {
+#     proxy_pass http://127.0.0.1:8080;
+#     proxy_http_version 1.1;
+#     proxy_set_header Host $host;
+#     proxy_set_header X-Real-IP $remote_addr;
+# }</code></pre>
+          </div>
+          <div class="code-col rs">
+            <div class="code-header"><span>FILE `/etc/systemd/system/my-api.service`</span></div>
+            <pre><code>[Unit]
+Description=High-Performance Rust API Service
+After=network-online.target postgresql.service
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+WorkingDirectory=/opt/my-api
+EnvironmentFile=/etc/my-api/production.env
+ExecStart=/opt/my-api/my-api
+
+# Tự động hồi sinh sau 2 giây nếu bị crash / OOM:
+Restart=always
+RestartSec=2
+LimitNOFILE=65535
+
+# Lớp khóa bảo mật hệ điều hành:
+NoNewPrivileges=true
+ProtectSystem=strict
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target</code></pre>
+          </div>
+        </div>
+        <div class="lesson-notes">
+          <div class="note-card">
+            <span class="note-title">Bộ 3 lệnh quản trị `systemd` cần nhớ trên VPS</span>
+            • Kích hoạt lần đầu: <code>sudo systemctl daemon-reload &amp;&amp; sudo systemctl enable --now my-api</code><br/>
+            • Xem log realtime (giống <code>docker logs -f</code>): <code>journalctl -u my-api -f</code><br/>
+            • Kiểm tra trạng thái &amp; RAM tiêu thụ: <code>systemctl status my-api</code>
+          </div>
+          <div class="note-card warn">
+            <span class="note-title">Dòng `LimitNOFILE=65535` cực kỳ quan trọng cho API tải cao!</span>
+            Mặc định một số bản Linux giới hạn mỗi tiến trình chỉ mở tối đa 1.024 kết nối socket cùng lúc. Tăng <code>LimitNOFILE=65535</code> giúp server Rust của bạn thoải mái phục vụ hàng chục nghìn kết nối đồng thời!
+          </div>
+        </div>
+      </article>
+
+      <!-- Lesson 5 -->
+      <article class="lesson-block" id="github-actions-cicd">
+        <div class="lesson-top">
+          <div>
+            <h2>12.5 Pipeline CI/CD Tự động với GitHub Actions (`rust-cache` chạy trong 1 phút)</h2>
+            <p class="lesson-explain">
+              Mỗi khi bạn tạo Pull Request hoặc push lên nhánh <code>main</code>, GitHub Actions sẽ tự động kiểm tra format, quét lỗi <code>clippy</code>, chạy toàn bộ <code>cargo test</code> và đóng gói bản phát hành nhờ action <code>Swatinem/rust-cache@v2</code> lưu cache thông minh.
+            </p>
+          </div>
+        </div>
+        <div class="code-compare">
+          <div class="code-col py">
+            <div class="code-header"><span>QUY TRÌNH KIỂM ĐỊNH CHẤT LƯỢNG TRƯỚC KHI DEPLOY</span></div>
+            <pre><code># 4 cổng kiểm soát chất lượng bắt buộc:
+# 1. Kiểm tra định dạng code chuẩn (`ruff format --check`)
+# 2. Bắt lỗi logic & anti-pattern (`ruff check` + `mypy`)
+# 3. Chạy toàn bộ Unit + Integration Test (`pytest`)
+# 4. Đóng gói & đẩy lên Container Registry / VPS</code></pre>
+          </div>
+          <div class="code-col rs">
+            <div class="code-header"><span>FILE `.github/workflows/ci.yml` CHUẨN CHO DỰ ÁN RUST</span></div>
+            <pre><code>name: Rust CI &amp; Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      # Tự động cache thư mục ~/.cargo và target/ -> lần chạy sau chỉ mất ~45 giây!
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Kiểm tra Format
+        run: cargo fmt --all -- --check
+
+      - name: Quét Linter Clippy nghiêm ngặt
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Chạy toàn bộ Tests
+        run: cargo test --workspace</code></pre>
+          </div>
+        </div>
+        <div class="lesson-notes">
+          <div class="note-card">
+            <span class="note-title">Các nền tảng PaaS hỗ trợ Deploy Rust chỉ bằng 1 nút bấm</span>
+            Nếu chưa muốn tự quản lý VPS, bạn có thể đẩy thẳng repo chứa <code>Dockerfile</code> ở mục 12.2 lên <strong>Fly.io</strong> (hỗ trợ Rust cực tốt, có máy chủ Singapore sát Việt Nam), <strong>Railway</strong>, <strong>Render</strong>, hoặc <strong>Google Cloud Run</strong> (tận dụng cold-start 10ms của Rust để chỉ trả tiền đúng số giây có khách gọi API!).
+          </div>
+          <div class="note-card warn">
+            <span class="note-title">Cờ `-- -D warnings` trong Clippy CI</span>
+            Trong CI, gắn <code>-- -D warnings</code> ép mọi cảnh báo nhỏ (như biến thừa, clone thừa vô ích) thành lỗi đỏ — giúp codebase của cả team luôn sạch tinh tươm theo thời gian!
+          </div>
+        </div>
+      </article>
+
+      <nav class="pager" id="chapterPager"></nav>
+    </main>
+  </div>
+
+  <script src="rosetta.js"></script>
+</body>
+</html>

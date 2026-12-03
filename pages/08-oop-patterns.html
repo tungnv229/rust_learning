@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chương 08: Hướng Đối Tượng Chuyên sâu (OOP) | Python ↔ Rust</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="rosetta.css" />
+</head>
+<body data-page="ch08">
+
+  <header class="topbar">
+    <a class="brand" href="../python_to_rust_rosetta.html">
+      <span class="brand-badge">PY → RS</span>
+      <span class="brand-title">Python ↔ Rust Rosetta Manual</span>
+    </a>
+    <div class="topbar-right">
+      <div class="progress-pill">
+        <span id="globalProgressText">0/42 mục</span>
+        <div class="progress-track"><div class="progress-fill" id="globalProgressFill"></div></div>
+      </div>
+      <button class="btn" id="themeToggleBtn" type="button">Sáng / Tối</button>
+    </div>
+  </header>
+
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="sidebar-label">Tìm nhanh toàn bộ sổ tay</div>
+      <div class="sidebar-search-wrap" id="sidebarSearchWrap"></div>
+      <div class="sidebar-label">Lộ trình 10 Chương</div>
+      <ul class="nav-list" id="sidebarNav"></ul>
+      <div id="pageTocWrap">
+        <div class="sidebar-label">Trong trang này</div>
+        <ul class="toc-list" id="pageToc"></ul>
+      </div>
+    </aside>
+
+    <main class="content-area">
+      <header class="chapter-header">
+        <div class="chapter-eyebrow">Chương 08 • Tư duy Kiến trúc &amp; Thiết kế Phần mềm</div>
+        <h1>Lập trình Hướng Đối Tượng (OOP) trong Rust</h1>
+        <p class="chapter-lead">
+          Câu hỏi kinh điển của người từ Python sang: <em>"Rust không có <code>class</code>, không có kế thừa <code>super()</code>, không có tham số mặc định <code>def __init__(timeout=30)</code>, vậy tôi tổ chức kiến trúc OOP như thế nào?"</em> Trang này giải đáp trọn vẹn 5 mẫu thiết kế OOP thực tế nhất.
+        </p>
+      </header>
+
+      <section class="syntax-summary">
+        <div class="summary-bar">
+          <div>Bảng Ánh xạ "Magic Dunder Methods" của Python sang Rust Traits</div>
+          <span>Mọi dunder method trong Python đều là 1 Trait chuẩn trong Rust</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th class="col-py">Python Magic Method</th>
+                <th class="col-rs">Rust Standard Trait</th>
+                <th>Công dụng thực tế</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code class="py-pill">__repr__(self)</code></td>
+                <td><code class="rs-pill">#[derive(Debug)]</code></td>
+                <td>In thông tin kỹ thuật cho dev bằng <code>println!("{x:?}")</code> hoặc <code>dbg!(&amp;x)</code>.</td>
+              </tr>
+              <tr>
+                <td><code class="py-pill">__str__(self)</code></td>
+                <td><code class="rs-pill">impl std::fmt::Display for T</code></td>
+                <td>Định dạng chuỗi thân thiện cho người dùng cuối (<code>println!("{x}")</code>, <code>x.to_string()</code>).</td>
+              </tr>
+              <tr>
+                <td><code class="py-pill">__eq__</code> / <code class="py-pill">__lt__</code> / <code class="py-pill">__hash__</code></td>
+                <td><code class="rs-pill">#[derive(PartialEq, Eq, PartialOrd, Ord, Hash)]</code></td>
+                <td>So sánh <code>==</code>, sắp xếp <code>.sort()</code> và dùng làm khóa trong <code>HashMap</code>.</td>
+              </tr>
+              <tr>
+                <td><code class="py-pill">__init__(self)</code> (không tham số)</td>
+                <td><code class="rs-pill">#[derive(Default)]</code> hoặc <code class="rs-pill">impl Default</code></td>
+                <td>Tạo cấu hình mặc định bằng <code>Config::default()</code>.</td>
+              </tr>
+              <tr>
+                <td><code class="py-pill">__enter__</code> &amp; <code class="py-pill">__exit__</code> (<code>with</code>)</td>
+                <td><code class="rs-pill">impl Drop for T { fn drop(&amp;mut self) }</code></td>
+                <td>Tự động nhả kết nối DB, xóa file tạm, mở khóa ngay khi biến ra khỏi khối <code>{ }</code>!</td>
+              </tr>
+              <tr>
+                <td><code class="py-pill">__add__</code> / <code class="py-pill">__getitem__</code></td>
+                <td><code class="rs-pill">std::ops::Add</code> / <code class="rs-pill">std::ops::Index</code></td>
+                <td>Nạp chồng toán tử <code>a + b</code> hoặc truy cập <code>matrix[row]</code>.</td>
+              </tr>
+              <tr>
+                <td><code class="py-pill">@classmethod def from_str(...)</code></td>
+                <td><code class="rs-pill">impl From&lt;A&gt;</code> / <code class="rs-pill">impl TryFrom&lt;A&gt;</code></td>
+                <td>Chuyển đổi kiểu dữ liệu chuẩn tắc (tự động mở khóa luôn hàm <code>.into()</code>!).</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Lesson 1 -->
+      <article class="lesson-block" id="encapsulation-constructors">
+        <div class="lesson-top">
+          <div>
+            <h2>8.1 Đóng gói (`private`), `@property` &amp; Nhiều hàm khởi tạo (`@classmethod`)</h2>
+            <p class="lesson-explain">
+              Trong Python, thuộc tính <code>self._balance</code> chỉ là quy ước lịch sự — bên ngoài vẫn chọc vào sửa được. Trong Rust, các trường không có từ khóa <code>pub</code> bị khóa cứng ở cấp trình biên dịch: bên ngoài bắt buộc phải đi qua hàm khởi tạo và getter/setter có kiểm tra hợp lệ!
+            </p>
+          </div>
+        </div>
+        <div class="code-compare">
+          <div class="code-col py">
+            <div class="code-header"><span>PYTHON</span></div>
+            <pre><code>class ApiKey:
+    def __init__(self, raw: str) -> None:
+        if len(raw) < 16:
+            raise ValueError("Key quá ngắn")
+        self._raw = raw
+
+    @classmethod
+    def from_env(cls, var_name: str) -> "ApiKey":
+        import os
+        return cls(os.environ[var_name])
+
+    @property
+    def masked(self) -> str:
+        return f"{self._raw[:4]}****"</code></pre>
+          </div>
+          <div class="code-col rs">
+            <div class="code-header"><span>RUST</span></div>
+            <pre><code>pub struct ApiKey {
+    raw: String, // Private 100%: file bên ngoài không thể chạm trực tiếp!
+}
+
+impl ApiKey {
+    // Constructor chuẩn có kiểm tra điều kiện (Smart Constructor):
+    pub fn new(raw: impl Into<String>) -> Result<Self, &'static str> {
+        let raw = raw.into();
+        if raw.len() < 16 {
+            return Err("Key quá ngắn (cần >= 16 ký tự)");
+        }
+        Ok(Self { raw })
+    }
+
+    // Tương đương `@classmethod` (không có `self` ở tham số đầu):
+    pub fn from_env(var_name: &str) -> Result<Self, String> {
+        let val = std::env::var(var_name).map_err(|e| e.to_string())?;
+        Self::new(val).map_err(String::from)
+    }
+
+    // Tương đương `@property` getter (quy ước Rust không đặt tiền tố `get_`):
+    pub fn masked(&self) -> String {
+        format!("{}****", &self.raw[..4])
+    }
+}</code></pre>
+          </div>
+        </div>
+        <div class="lesson-notes">
+          <div class="note-card">
+            <span class="note-title">Mẹo cực hay: `raw: impl Into&lt;String&gt;`</span>
+            Nhờ nhận <code>impl Into&lt;String&gt;</code>, người gọi truyền chuỗi tĩnh <code>ApiKey::new("sk_live_1234567890")</code> hay truyền biến <code>String</code> có sẵn đều chạy mượt mà!
+          </div>
+          <div class="note-card warn">
+            <span class="note-title">Quy ước đặt tên Getter trong Rust</span>
+            Không viết <code>fn get_masked(&amp;self)</code> như Java; cộng đồng Rust luôn đặt tên trực tiếp theo tên thuộc tính: <code>fn masked(&amp;self)</code> và <code>fn set_limit(&amp;mut self, v: u32)</code>.
+          </div>
+        </div>
+      </article>
+
+      <!-- Lesson 2 -->
+      <article class="lesson-block" id="builder-pattern">
+        <div class="lesson-top">
+          <div>
+            <h2>8.2 Thay thế Tham số Mặc định (`def f(a=1, b=2)`) bằng `Default` &amp; Builder Pattern</h2>
+            <p class="lesson-explain">
+              Rust cố tình không hỗ trợ tham số mặc định hay keyword arguments trong hàm để giữ chữ ký hàm đơn giản và không nhập nhằng khi ép kiểu. Đổi lại, Rust dùng <strong>Struct Update Syntax (`..Default::default()`)</strong> hoặc <strong>Builder Pattern</strong> nối chuỗi cực kỳ rõ ràng.
+            </p>
+          </div>
+        </div>
+        <div class="code-compare">
+          <div class="code-col py">
+            <div class="code-header"><span>PYTHON</span></div>
+            <pre><code>class HttpClientConfig:
+    def __init__(
+        self,
+        base_url: str,
+        timeout_sec: int = 30,
+        max_retries: int = 3,
+        verify_tls: bool = True,
+    ) -> None:
+        self.base_url = base_url
+        self.timeout_sec = timeout_sec
+        self.max_retries = max_retries
+        self.verify_tls = verify_tls
+
+cfg = HttpClientConfig("https://api.example.com", max_retries=5)</code></pre>
+          </div>
+          <div class="code-col rs">
+            <div class="code-header"><span>RUST (BUILDER CHAINING)</span></div>
+            <pre><code>#[derive(Debug, Clone)]
+pub struct HttpClientConfig {
+    pub base_url: String,
+    pub timeout_sec: u64,
+    pub max_retries: u32,
+    pub verify_tls: bool,
+}
+
+impl HttpClientConfig {
+    pub fn new(base_url: impl Into<String>) -> Self {
+        Self {
+            base_url: base_url.into(),
+            timeout_sec: 30,
+            max_retries: 3,
+            verify_tls: true,
+        }
+    }
+
+    // Các hàm cấu hình tùy chọn nhận `mut self` và trả lại `Self`:
+    pub fn max_retries(mut self, retries: u32) -> Self {
+        self.max_retries = retries;
+        self
+    }
+
+    pub fn timeout_sec(mut self, sec: u64) -> Self {
+        self.timeout_sec = sec;
+        self
+    }
+}
+
+// Cách gọi sạch và tự gợi ý từng tùy chọn trên IDE:
+let cfg = HttpClientConfig::new("https://api.example.com")
+    .max_retries(5)
+    .timeout_sec(10);</code></pre>
+          </div>
+        </div>
+        <div class="lesson-notes">
+          <div class="note-card">
+            <span class="note-title">Bạn sẽ gặp mẫu này ở khắp nơi trong Rust!</span>
+            Từ <code>reqwest::Client::builder()</code>, <code>PgPoolOptions::new().max_connections(20)</code> đến <code>OpenOptions::new().read(true).append(true)</code> đều dùng chính xác Builder Pattern này.
+          </div>
+          <div class="note-card warn">
+            <span class="note-title">Cách ngắn hơn nữa với `#[derive(Default)]`</span>
+            Nếu mọi trường đều `pub`, bạn chỉ cần gắn `#[derive(Default)]` rồi viết:<br/>
+            <code>let cfg = Config { max_retries: 5, ..Default::default() };</code> (lấy 5 cho `max_retries`, các trường còn lại tự điền mặc định!).
+          </div>
+        </div>
+      </article>
+
+      <!-- Lesson 3 -->
+      <article class="lesson-block" id="inheritance-to-composition">
+        <div class="lesson-top">
+          <div>
+            <h2>8.3 Thay thế Kế thừa (`class Child(Base)`) bằng Composition &amp; Trait Default Methods</h2>
+            <p class="lesson-explain">
+              Trong thiết kế phần mềm hiện đại có nguyên lý nổi tiếng: <em>"Favor Composition over Inheritance"</em>. Thay vì kế thừa chồng chéo nhiều tầng khó gỡ rối, Rust dùng: (1) <strong>Nhúng struct con (Composition)</strong> để tái sử dụng dữ liệu, và (2) <strong>Hàm mặc định trên `trait`</strong> để tái sử dụng logic chung!
+            </p>
+          </div>
+        </div>
+        <div class="code-compare">
+          <div class="code-col py">
+            <div class="code-header"><span>PYTHON (INHERITANCE)</span></div>
+            <pre><code>class BaseExtractor:
+    def extract(self) -> list[dict]:
+        raise NotImplementedError
+
+    # Hàm dùng chung cho mọi class con:
+    def run_with_audit(self) -> int:
+        rows = self.extract()
+        print(f"Đã trích xuất {len(rows)} bản ghi")
+        return len(rows)
+
+class CsvExtractor(BaseExtractor):
+    def __init__(self, path: str) -> None:
+        self.path = path
+
+    def extract(self) -> list[dict]:
+        return [{"file": self.path}]</code></pre>
+          </div>
+          <div class="code-col rs">
+            <div class="code-header"><span>RUST (TRAIT DEFAULT METHOD + COMPOSITION)</span></div>
+            <pre><code>pub trait Extractor {
+    // Phương thức bắt buộc từng struct tự định nghĩa:
+    fn extract(&self) -> Vec<String>;
+
+    // Phương thức CÓ SẴN LOGIC CHUNG — mọi struct cài `Extractor` tự động được hưởng!
+    fn run_with_audit(&self) -> usize {
+        let rows = self.extract();
+        println!("Đã trích xuất {} bản ghi", rows.len());
+        rows.len()
+    }
+}
+
+pub struct CsvExtractor {
+    pub path: String,
+}
+
+impl Extractor for CsvExtractor {
+    fn extract(&self) -> Vec<String> {
+        vec![format!("row_from_{}", self.path)]
+    }
+} // Tự động gọi được `csv_ext.run_with_audit()` ngay lập tức!</code></pre>
+          </div>
+        </div>
+        <div class="lesson-notes">
+          <div class="note-card">
+            <span class="note-title">Supertraits (Kế thừa giao diện giữa các Trait)</span>
+            Bạn có thể yêu cầu một trait mở rộng từ trait khác bằng dấu hai chấm: <code>pub trait AsyncRepo: Send + Sync { ... }</code> (mọi kiểu cài <code>AsyncRepo</code> bắt buộc phải an toàn đa luồng <code>Send + Sync</code>!).
+          </div>
+          <div class="note-card warn">
+            <span class="note-title">Khi 2 class dùng chung cụm trường dữ liệu (vd `id`, `created_at`)?</span>
+            Tách cụm đó thành <code>pub struct AuditMeta { pub id: Uuid, pub created_at: DateTime&lt;Utc&gt; }</code> rồi đặt trường <code>pub meta: AuditMeta</code> bên trong <code>User</code>, <code>Order</code> (khi xuất JSON gắn <code>#[serde(flatten)]</code> là phẳng y hệt kế thừa!).
+          </div>
+        </div>
+      </article>
+
+      <!-- Lesson 4 -->
+      <article class="lesson-block" id="dependency-injection-dyn">
+        <div class="lesson-top">
+          <div>
+            <h2>8.4 Dependency Injection cho API: `Arc&lt;dyn Trait&gt;` (Đa hình lúc chạy)</h2>
+            <p class="lesson-explain">
+              Khi viết Clean Architecture / Service Layer trong FastAPI, bạn thường tiêm một interface <code>UserRepository</code> (lúc chạy thật truyền <code>PostgresUserRepo</code>, lúc chạy Unit Test truyền <code>FakeInMemoryRepo</code>). Trong Rust, công thức chuẩn cho việc này là <strong><code>Arc&lt;dyn Trait + Send + Sync&gt;</code></strong>!
+            </p>
+          </div>
+        </div>
+        <div class="code-compare">
+          <div class="code-col py">
+            <div class="code-header"><span>PYTHON (CLEAN ARCHITECTURE DI)</span></div>
+            <pre><code>from typing import Protocol
+
+class Notifier(Protocol):
+    def send(self, msg: str) -> None: ...
+
+class SlackNotifier:
+    def send(self, msg: str) -> None:
+        print(f"[Slack] {msg}")
+
+class AlertService:
+    def __init__(self, notifier: Notifier) -> None:
+        self.notifier = notifier
+
+    def trigger(self, err: str) -> None:
+        self.notifier.send(f"ALERT: {err}")</code></pre>
+          </div>
+          <div class="code-col rs">
+            <div class="code-header"><span>RUST (ARC&lt;DYN TRAIT&gt; CHO MULTI-THREAD API)</span></div>
+            <pre><code>use std::sync::Arc;
+
+// Ràng buộc `Send + Sync` để chia sẻ an toàn giữa mọi worker thread của Tokio:
+pub trait Notifier: Send + Sync {
+    fn send(&self, msg: &str);
+}
+
+pub struct SlackNotifier;
+impl Notifier for SlackNotifier {
+    fn send(&self, msg: &str) { println!("[Slack] {msg}"); }
+}
+
+#[derive(Clone)]
+pub struct AlertService {
+    // `Arc` = Atomic Reference Counting (chia sẻ con trỏ siêu nhẹ giữa các route)
+    notifier: Arc<dyn Notifier>,
+}
+
+impl AlertService {
+    pub fn new(notifier: Arc<dyn Notifier>) -> Self {
+        Self { notifier }
+    }
+    pub fn trigger(&self, err: &str) {
+        self.notifier.send(&format!("ALERT: {err}"));
+    }
+}</code></pre>
+          </div>
+        </div>
+        <div class="lesson-notes">
+          <div class="note-card">
+            <span class="note-title">Khi nào dùng `&lt;T: Trait&gt;` (Static) vs `Arc&lt;dyn Trait&gt;` (Dynamic)?</span>
+            • Dùng <code>&lt;T: Trait&gt;</code> / <code>impl Trait</code> cho thuật toán xử lý data cần tốc độ tối đa.<br/>
+            • Dùng <code>Arc&lt;dyn Trait&gt;</code> ở tầng Service/Controller của Web API để code gọn, compile nhanh và dễ thay Mock khi viết Unit Test!
+          </div>
+          <div class="note-card warn">
+            <span class="note-title">Async method trong `dyn Trait`</span>
+            Nếu phương thức trong trait có <code>async fn</code> và bạn muốn bọc vào <code>Arc&lt;dyn MyRepo&gt;</code>, hãy gắn macro <code>#[async_trait::async_trait]</code> (từ crate <code>async-trait</code>) lên trên trait và khối <code>impl</code>.
+          </div>
+        </div>
+      </article>
+
+      <!-- Lesson 5 -->
+      <article class="lesson-block" id="raii-drop-display">
+        <div class="lesson-top">
+          <div>
+            <h2>8.5 Context Manager (`with ... as`) &amp; `__str__` sang `Drop` &amp; `Display`</h2>
+            <p class="lesson-explain">
+              Trong Python, bạn phải nhớ bọc <code>with timer():</code> hoặc <code>with lock:</code> để đảm bảo dọn dẹp tài nguyên khi ra khỏi khối. Trong Rust, bất kỳ struct nào cài trait <code>Drop</code> đều <strong>tự động chạy hàm dọn dẹp ngay ở dấu ngoặc nhọn đóng <code>}</code></strong> dù hàm kết thúc bình thường hay gặp lỗi thoát sớm!
+            </p>
+          </div>
+        </div>
+        <div class="code-compare">
+          <div class="code-col py">
+            <div class="code-header"><span>PYTHON (`__enter__` / `__exit__` &amp; `__str__`)</span></div>
+            <pre><code>import time
+
+class StepTimer:
+    def __init__(self, name: str) -> None:
+        self.name = name
+
+    def __enter__(self) -> "StepTimer":
+        self.start = time.perf_counter()
+        return self
+
+    def __exit__(self, *args) -> None:
+        ms = (time.perf_counter() - self.start) * 1000
+        print(f"[{self.name}] hoàn tất trong {ms:.2f}ms")
+
+with StepTimer("ETL_Batch"):
+    pass  # chạy công việc</code></pre>
+          </div>
+          <div class="code-col rs">
+            <div class="code-header"><span>RUST (RAII DROP TRAIT &amp; DISPLAY TRAIT)</span></div>
+            <pre><code>use std::fmt;
+use std::time::Instant;
+
+pub struct StepTimer<'a> {
+    name: &'a str,
+    start: Instant,
+}
+
+impl<'a> StepTimer<'a> {
+    pub fn start(name: &'a str) -> Self {
+        Self { name, start: Instant::now() }
+    }
+}
+
+// Tương đương `__exit__`: tự động kích hoạt khi biến `_timer` ra khỏi phạm vi `{}`!
+impl Drop for StepTimer<'_> {
+    fn drop(&mut self) {
+        println!("[{}] hoàn tất trong {:.2?}", self.name, self.start.elapsed());
+    }
+}
+
+// Tương đương `__str__`:
+impl fmt::Display for StepTimer<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "Timer({})", self.name)
+    }
+}
+
+fn run_etl() {
+    let _timer = StepTimer::start("ETL_Batch");
+    // Chạy công việc... Khi chạm dấu `}` dưới đây, `drop()` tự động in thời gian!
+}</code></pre>
+          </div>
+        </div>
+        <div class="lesson-notes">
+          <div class="note-card">
+            <span class="note-title">Đặt tên `_timer` (có gạch dưới) khác gì `_` (chỉ một dấu gạch dưới)?</span>
+            <strong>Cực kỳ quan trọng:</strong> <code>let _timer = ...</code> giữ biến sống đến hết hàm rồi mới gọi <code>drop()</code>; còn <code>let _ = ...</code> sẽ vứt bỏ và gọi <code>drop()</code> <strong>ngay lập tức tại dòng đó</strong>!
+          </div>
+          <div class="note-card warn">
+            <span class="note-title">Mutex Lock trong Rust cũng hoạt động nhờ `Drop`!</span>
+            Khi bạn gọi <code>let mut guard = mutex.lock().unwrap();</code>, bạn không bao giờ quên <code>unlock()</code> được — vì ngay khi <code>guard</code> đi hết khối <code>{}</code>, khóa tự động mở!
+          </div>
+        </div>
+      </article>
+
+      <nav class="pager" id="chapterPager"></nav>
+    </main>
+  </div>
+
+  <script src="rosetta.js"></script>
+</body>
+</html>

@@ -1,0 +1,4 @@
+[package]
+name = "day01_python_to_rust"
+version.workspace = true
+edition.workspace = true

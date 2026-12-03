@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chương 01: Biến, Hàm &amp; Luồng điều khiển | Python ↔ Rust</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="rosetta.css" />
+</head>
+<body data-page="ch01">
+
+  <header class="topbar">
+    <a class="brand" href="../python_to_rust_rosetta.html">
+      <span class="brand-badge">PY → RS</span>
+      <span class="brand-title">Python ↔ Rust Rosetta Manual</span>
+    </a>
+    <div class="topbar-right">
+      <div class="progress-pill">
+        <span id="globalProgressText">0/28 mục</span>
+        <div class="progress-track"><div class="progress-fill" id="globalProgressFill"></div></div>
+      </div>
+      <button class="btn" id="themeToggleBtn" type="button">Sáng / Tối</button>
+    </div>
+  </header>
+
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="sidebar-label">Lộ trình 7 Chương Cú pháp</div>
+      <ul class="nav-list" id="sidebarNav"></ul>
+      <div id="pageTocWrap">
+        <div class="sidebar-label">Trong trang này</div>
+        <ul class="toc-list" id="pageToc"></ul>
+      </div>
+    </aside>
+
+    <main class="content-area">
+      <header class="chapter-header">
+        <div class="chapter-eyebrow">Chương 01 • Tuần 1 (Ngày 1–2)</div>
+        <h1>Biến, Kiểu dữ liệu, Hàm &amp; Luồng điều khiển</h1>
+        <p class="chapter-lead">
+          Làm quen với bề mặt cú pháp của Rust: thay thụt lề bằng cặp ngoặc nhọn <code>{ }</code>, biến bất biến mặc định, kiểu số rõ kích thước bit, và đặc sản "mọi khối lệnh đều là biểu thức trả về giá trị".
+        </p>
+      </header>
+
+      <section class="syntax-summary">
+        <div class="summary-bar">
+          <div>Bảng Tra nhanh Cú pháp Chương 01</div>
+          <span>6 ánh xạ cơ bản nhất</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th class="col-py">Python</th>
+                <th class="col-rs">Rust</th>
+                <th>Ghi chú nhanh</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code class="py-pill">x = 10</code></td>
+                <td><code class="rs-pill">let x = 10;</code> (không sửa được)<br/><code class="rs-pill">let mut x = 10;</code> (sửa được)</td>
+                <td>Rust tự suy diễn kiểu <code>i32</code> cho số nguyên, <code>f64</code> cho số thực.</td>
+              </tr>
+              <tr>
+                <td><code class="py-pill">MAX_SIZE = 1024</code></td>
+                <td><code class="rs-pill">const MAX_SIZE: usize = 1024;</code></td>
+                <td><code>const</code> bắt buộc ghi rõ kiểu dữ liệu.</td>
+              </tr>
+              <tr>
+                <td><code class="py-pill">print(f"x = {x}")</code></td>
+                <td><code class="rs-pill">println!("x = {x}");</code></td>
+                <td>Dấu chấm than <code>!</code> báo hiệu đây là một <strong>Macro</strong>, không phải hàm thường.</td>
+              </tr>
+              <tr>
+                <td><code class="py-pill">int("42")</code> / <code class="py-pill">float(x)</code></td>
+                <td><code class="rs-pill">"42".parse::&lt;i64&gt;()?</code> / <code class="rs-pill">x as f64</code></td>
+                <td>Rust không bao giờ tự động cộng <code>i32 + f64</code>; phải ép kiểu bằng <code>as</code>.</td>
+              </tr>
+              <tr>
+                <td><code class="py-pill">range(0, 5)</code> / <code class="py-pill">range(0, 6)</code></td>
+                <td><code class="rs-pill">0..5</code> / <code class="rs-pill">0..=5</code></td>
+                <td><code>0..=5</code> chạy từ 0 đến hết cả số 5.</td>
+              </tr>
+              <tr>
+                <td><code class="py-pill">def add(a: int, b: int) -&gt; int:</code></td>
+                <td><code class="rs-pill">fn add(a: i64, b: i64) -&gt; i64 { ... }</code></td>
+                <td>Kiểu tham số và kiểu trả về của hàm là bắt buộc 100%.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Lesson 1 -->
+      <article class="lesson-block" id="variables-shadowing">
+        <div class="lesson-top">
+          <div>
+            <h2>1.1 Biến bất biến (`let`), Khả biến (`let mut`) &amp; Shadowing</h2>
+            <p class="lesson-explain">
+              Trong Python, tên biến có thể gán lại sang giá trị hoặc kiểu khác bất cứ lúc nào. Trong Rust, biến mặc định bị khóa cứng sau khi gán. Khi parse dữ liệu từng bước, ta dùng kỹ thuật <strong>Shadowing</strong> (khai báo lại <code>let</code> trùng tên) để đổi kiểu mà không cần đặt tên rác như <code>raw_str</code>, <code>clean_str</code>, <code>num_val</code>.
+            </p>
+          </div>
+        </div>
+        <div class="code-compare">
+          <div class="code-col py">
+            <div class="code-header"><span>PYTHON</span></div>
+            <pre><code>MAX_RETRIES = 3
+
+# Cùng tên biến đổi từ str -> int thoải mái,
+# nhưng ở đoạn sau vẫn có nguy cơ bị gán nhầm lại:
+batch_size = " 500 "
+batch_size = int(batch_size.strip())
+
+processed = 0
+processed += 100
+print(f"size={batch_size}, done={processed}")</code></pre>
+          </div>
+          <div class="code-col rs">
+            <div class="code-header"><span>RUST</span></div>
+            <pre><code>const MAX_RETRIES: u32 = 3;
+
+fn main() {
+    // Shadowing: biến `batch_size` mới che khuất biến cũ,
+    // chuyển từ `&str` sang `usize` rồi khóa bất biến luôn!
+    let batch_size = " 500 ";
+    let batch_size: usize = batch_size.trim().parse().unwrap();
+
+    // Biến cần thay đổi giá trị phải có từ khóa `mut`
+    let mut processed: usize = 0;
+    processed += 100;
+    println!("size={batch_size}, done={processed}, max={MAX_RETRIES}");
+}</code></pre>
+          </div>
+        </div>
+        <div class="lesson-notes">
+          <div class="note-card">
+            <span class="note-title">Điểm cốt lõi cần nhớ</span>
+            Mặc định dùng <code>let</code> giúp bạn đọc một hàm dài 100 dòng mà biết chắc chắn biến đó không bị thay đổi ở giữa chừng.
+          </div>
+          <div class="note-card warn">
+            <span class="note-title">Lỗi hay gặp</span>
+            Khác với Shadowing (<code>let x = ...</code> tạo biến mới đổi được kiểu), <code>let mut x = "500";</code> chỉ cho phép gán giá trị mới <strong>cùng kiểu</strong> <code>&amp;str</code>, không cho gán số <code>500</code> vào <code>x</code>.
+          </div>
+        </div>
+      </article>
+
+      <!-- Lesson 2 -->
+      <article class="lesson-block" id="numeric-types">
+        <div class="lesson-top">
+          <div>
+            <h2>1.2 Hệ thống Kiểu Số rõ kích thước &amp; Ép kiểu `as`</h2>
+            <p class="lesson-explain">
+              Kiểu <code>int</code> của Python tự phình to vô hạn trên Heap (chậm nhưng tốn nhiều RAM — ít nhất 28 bytes cho một con số!). Rust cho bạn chọn chính xác kích thước số nằm gọn trên thanh ghi CPU để xử lý hàng trăm triệu dòng dữ liệu cực nhanh.
+            </p>
+          </div>
+        </div>
+        <div class="code-compare">
+          <div class="code-col py">
+            <div class="code-header"><span>PYTHON</span></div>
+            <pre><code>count: int = 8
+total_ms: float = 531.5
+
+# Python tự động ép int -> float khi chia:
+avg_ms: float = total_ms / count
+
+# Chia lấy phần nguyên dùng `//`:
+half_count: int = count // 2</code></pre>
+          </div>
+          <div class="code-col rs">
+            <div class="code-header"><span>RUST</span></div>
+            <pre><code>// `usize`: số nguyên không âm theo kiến trúc máy (64-bit),
+// luôn dùng cho độ dài mảng `.len()` và chỉ mục index!
+let count: usize = 8;
+let total_ms: f64 = 531.5;
+
+// Bắt buộc ép kiểu tường minh bằng `as f64`:
+let avg_ms: f64 = total_ms / (count as f64);
+
+// Phép `/` giữa 2 số nguyên tự động chia lấy phần nguyên:
+let half_count: usize = count / 2;</code></pre>
+          </div>
+        </div>
+        <div class="lesson-notes">
+          <div class="note-card">
+            <span class="note-title">Chọn kiểu số nào khi làm API &amp; Data?</span>
+            Dùng <code>i64</code> / <code>u64</code> cho ID, timestamp, dung lượng bytes; <code>u16</code> cho cổng mạng &amp; HTTP status code; <code>f64</code> cho số thực; và <code>usize</code> cho kích thước mảng/bộ nhớ.
+          </div>
+          <div class="note-card warn">
+            <span class="note-title">Mẹo viết số lớn dễ đọc</span>
+            Giống Python, Rust hỗ trợ dấu gạch dưới phân tách hàng nghìn và hậu tố kiểu trực tiếp: <code>let timeout_ms = 30_000_u64;</code>.
+          </div>
+        </div>
+      </article>
+
+      <!-- Lesson 3 -->
+      <article class="lesson-block" id="functions-expressions">
+        <div class="lesson-top">
+          <div>
+            <h2>1.3 Định nghĩa Hàm (`fn`) &amp; Quy tắc "Không dấu chấm phẩy"</h2>
+            <p class="lesson-explain">
+              Trong Rust, hầu như mọi khối <code>{ ... }</code> đều tính toán ra một giá trị. Dòng cuối cùng của hàm nếu <strong>không đặt dấu <code>;</code></strong> chính là giá trị trả về của hàm đó (chỉ dùng từ khóa <code>return</code> khi muốn thoát sớm ở giữa hàm).
+            </p>
+          </div>
+        </div>
+        <div class="code-compare">
+          <div class="code-col py">
+            <div class="code-header"><span>PYTHON</span></div>
+            <pre><code>def calc_throughput(bytes_sent: int, secs: float) -> float:
+    if secs <= 0.0:
+        return 0.0  # Thoát sớm
+    mb = bytes_sent / (1024 * 1024)
+    return mb / secs</code></pre>
+          </div>
+          <div class="code-col rs">
+            <div class="code-header"><span>RUST</span></div>
+            <pre><code>fn calc_throughput(bytes_sent: u64, secs: f64) -> f64 {
+    if secs <= 0.0 {
+        return 0.0; // Dùng `return` khi thoát sớm
+    }
+    let mb = (bytes_sent as f64) / (1024.0 * 1024.0);
+    mb / secs // KHÔNG có dấu `;` -> trả về giá trị biểu thức này!
+}</code></pre>
+          </div>
+        </div>
+        <div class="lesson-notes">
+          <div class="note-card">
+            <span class="note-title">Vì sao dấu `;` lại quan trọng đến vậy?</span>
+            Thêm dấu <code>;</code> biến một <em>biểu thức</em> (có giá trị, ví dụ <code>f64</code>) thành một <em>câu lệnh</em> trả về kiểu rỗng <code>()</code> (Unit type — tương đương <code>None</code> mặc định khi hàm Python không return gì).
+          </div>
+          <div class="note-card warn">
+            <span class="note-title">Thông báo lỗi kinh điển ngày đầu</span>
+            Nếu thấy lỗi <code>mismatched types: expected f64, found ()</code> kèm gợi ý <em>"remove this semicolon"</em>, nghĩa là bạn lỡ tay gõ thừa dấu <code>;</code> ở dòng cuối hàm!
+          </div>
+        </div>
+      </article>
+
+      <!-- Lesson 4 -->
+      <article class="lesson-block" id="control-flow">
+        <div class="lesson-top">
+          <div>
+            <h2>1.4 Luồng điều khiển: `if`, `for`, `while` &amp; `loop`</h2>
+            <p class="lesson-explain">
+              Điều kiện trong <code>if</code> và <code>while</code> của Rust <strong>không cần bọc ngoặc tròn <code>()</code></strong>, nhưng bắt buộc phải là kiểu <code>bool</code> thật sự (không có khái niệm "truthy/falsy" kiểu <code>if my_list:</code> hay <code>if count:</code> như Python).
+            </p>
+          </div>
+        </div>
+        <div class="code-compare">
+          <div class="code-col py">
+            <div class="code-header"><span>PYTHON</span></div>
+            <pre><code># Toán tử 3 ngôi trong Python:
+tier = "VIP" if spend >= 1000 else "STANDARD"
+
+# Vòng lặp range:
+total = 0
+for i in range(1, 6):  # 1, 2, 3, 4, 5
+    total += i
+
+# Lặp vô hạn cho đến khi break:
+attempts = 0
+while True:
+    attempts += 1
+    if attempts == 3:
+        result = "connected"
+        break</code></pre>
+          </div>
+          <div class="code-col rs">
+            <div class="code-header"><span>RUST</span></div>
+            <pre><code>// `if / else` là biểu thức gán thẳng vào biến:
+let tier = if spend >= 1000 { "VIP" } else { "STANDARD" };
+
+// Vòng lặp khoảng `1..=5` (rõ nghĩa hơn `range(1, 6)`!):
+let mut total = 0;
+for i in 1..=5 {
+    total += i;
+}
+
+// `loop` chuyên dụng cho lặp vô hạn và trả được giá trị qua `break`:
+let mut attempts = 0;
+let result = loop {
+    attempts += 1;
+    if attempts == 3 {
+        break "connected";
+    }
+};</code></pre>
+          </div>
+        </div>
+        <div class="lesson-notes">
+          <div class="note-card">
+            <span class="note-title">Điểm rất hay của `loop { break val; }`</span>
+            Khi viết hàm retry kết nối DB/API, bạn có thể dùng <code>let conn = loop { ... break client; };</code> để vừa thử lại nhiều lần vừa gán kết quả vào biến bất biến <code>conn</code>.
+          </div>
+          <div class="note-card warn">
+            <span class="note-title">Không có Truthy / Falsy</span>
+            Thay vì viết <code>if items:</code> hay <code>if count:</code> như Python, bên Rust hãy luôn viết rõ ràng: <code>if !items.is_empty()</code> và <code>if count &gt; 0</code>.
+          </div>
+        </div>
+      </article>
+
+      <nav class="pager" id="chapterPager"></nav>
+    </main>
+  </div>
+
+  <script src="rosetta.js"></script>
+</body>
+</html>

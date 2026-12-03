@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chương 11: Khởi tạo Project &amp; Kiến trúc Service | Python ↔ Rust</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="rosetta.css" />
+</head>
+<body data-page="ch11">
+
+  <header class="topbar">
+    <a class="brand" href="../python_to_rust_rosetta.html">
+      <span class="brand-badge">PY → RS</span>
+      <span class="brand-title">Python ↔ Rust Rosetta Manual</span>
+    </a>
+    <div class="topbar-right">
+      <div class="progress-pill">
+        <span id="globalProgressText">0/52 mục</span>
+        <div class="progress-track"><div class="progress-fill" id="globalProgressFill"></div></div>
+      </div>
+      <button class="btn" id="themeToggleBtn" type="button">Sáng / Tối</button>
+    </div>
+  </header>
+
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="sidebar-label">Tìm nhanh toàn sổ tay</div>
+      <div class="sidebar-search-wrap" id="sidebarSearchWrap"></div>
+      <div class="sidebar-label">Lộ trình 12 Chương</div>
+      <ul class="nav-list" id="sidebarNav"></ul>
+      <div id="pageTocWrap">
+        <div class="sidebar-label">Trong trang này</div>
+        <ul class="toc-list" id="pageToc"></ul>
+      </div>
+    </aside>
+
+    <main class="content-area">
+      <header class="chapter-header">
+        <div class="chapter-eyebrow">Chương 11 • Từ con số 0 đến một Service hoàn chỉnh</div>
+        <h1>Khởi tạo Project Mới &amp; Thiết kế Kiến trúc Service</h1>
+        <p class="chapter-lead">
+          Khi bắt đầu một dự án API hoặc Data Pipeline mới tinh bằng Rust, bạn gõ những lệnh gì, chia thư mục ra sao, tổ chức luồng khởi động <code>main.rs</code> và chạy ngầm worker như thế nào? Chương này hướng dẫn chi tiết từng bước từ lúc tạo repo.
+        </p>
+      </header>
+
+      <section class="syntax-summary">
+        <div class="summary-bar">
+          <div>Bảng Đối chiếu Quy trình Khởi tạo &amp; Phát triển Local</div>
+          <span>Không cần `venv` hay `virtualenv` bên Rust!</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Bước làm việc</th>
+                <th class="col-py">Bên Python (`uv` / `FastAPI`)</th>
+                <th class="col-rs">Bên Rust (`cargo`)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Tạo app thực thi mới</strong></td>
+                <td><code class="py-pill">uv init my-api &amp;&amp; cd my-api</code></td>
+                <td><code class="rs-pill">cargo new my-api &amp;&amp; cd my-api</code></td>
+              </tr>
+              <tr>
+                <td><strong>Tạo thư viện dùng chung</strong></td>
+                <td><code class="py-pill">uv init --lib my-core</code></td>
+                <td><code class="rs-pill">cargo new --lib my-core</code></td>
+              </tr>
+              <tr>
+                <td><strong>Cài thêm package</strong></td>
+                <td><code class="py-pill">uv add fastapi uvicorn sqlx</code></td>
+                <td><code class="rs-pill">cargo add axum tokio --features tokio/full</code></td>
+              </tr>
+              <tr>
+                <td><strong>Kiểm tra lỗi nhanh (không chạy)</strong></td>
+                <td><code class="py-pill">ruff check . &amp;&amp; mypy .</code></td>
+                <td><code class="rs-pill">cargo check</code> &amp; <code class="rs-pill">cargo clippy</code></td>
+              </tr>
+              <tr>
+                <td><strong>Chạy tự reload khi sửa code</strong></td>
+                <td><code class="py-pill">uvicorn app.main:app --reload</code></td>
+                <td><code class="rs-pill">cargo watch -x run</code> (cài 1 lần bằng <code>cargo install cargo-watch</code>)</td>
+              </tr>
+              <tr>
+                <td><strong>Quản lý môi trường ảo</strong></td>
+                <td>Bắt buộc tạo <code>.venv</code> riêng cho từng dự án</td>
+                <td><strong>Không cần <code>venv</code>!</strong> Cargo tự cô lập phiên bản thư viện theo từng <code>Cargo.lock</code>.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Lesson 1 -->
+      <article class="lesson-block" id="cargo-new-workspace">
+        <div class="lesson-top">
+          <div>
+            <h2>11.1 Khởi tạo Dự án Đơn vs Monorepo (`Cargo Workspace`)</h2>
+            <p class="lesson-explain">
+              Với service nhỏ, 1 lệnh <code>cargo new my-service</code> là đủ. Nhưng khi bạn làm hệ thống vừa có <strong>API Server</strong> vừa có <strong>ETL Worker</strong> dùng chung các struct DB/JSON, hãy khởi tạo ngay <strong>Cargo Workspace</strong> (giống như chính repo <code>rust_learning</code> bạn đang dùng!) để biên dịch dùng chung cache siêu nhanh.
+            </p>
+          </div>
+        </div>
+        <div class="code-compare">
+          <div class="code-col py">
+            <div class="code-header"><span>PYTHON (UV WORKSPACE / POETRY)</span></div>
+            <pre><code># Tạo dự án và thêm thư viện:
+uv init analytics-platform
+cd analytics-platform
+uv add fastapi "uvicorn[standard]" pydantic-settings asyncpg
+
+# Chạy thử ở môi trường dev:
+uv run uvicorn app.main:app --reload --port 8080</code></pre>
+          </div>
+          <div class="code-col rs">
+            <div class="code-header"><span>RUST (KHỞI TẠO WORKSPACE CHUẨN CÔNG NGHIỆP)</span></div>
+            <pre><code># 1. Tạo thư mục gốc và 2 thành phần (1 thư viện lõi + 1 API server):
+mkdir analytics-platform && cd analytics-platform
+cargo new --lib crates/core-domain
+cargo new crates/api-server
+
+# 2. Khai báo `Cargo.toml` ở thư mục gốc:
+# [workspace]
+# resolver = "2"
+# members = ["crates/*"]
+
+# 3. Cài thư viện cho `api-server` và nối với `core-domain`:
+cargo add -p api-server axum tokio --features tokio/full
+cargo add -p api-server --path crates/core-domain
+
+# 4. Chạy dev server tự động biên dịch lại mỗi khi lưu file:
+cargo watch -x "run -p api-server"</code></pre>
+          </div>
+        </div>
+        <div class="lesson-notes">
+          <div class="note-card">
+            <span class="note-title">Quy tắc vàng về file `Cargo.lock`</span>
+            Với <strong>Service / API / CLI / ETL</strong> (có hàm <code>main</code> đem đi deploy): <strong>LUÔN LUÔN commit `Cargo.lock` vào Git</strong> (giống <code>uv.lock</code> / <code>poetry.lock</code>) để bản build trên server giống 100% trên máy bạn!
+          </div>
+          <div class="note-card warn">
+            <span class="note-title">Vì sao nên tách `lib.rs` ngay cả khi chỉ có 1 project đơn?</span>
+            Nếu bạn để toàn bộ logic trong <code>src/lib.rs</code> và giữ <code>src/main.rs</code> chỉ dài ~20 dòng gọi vào <code>lib.rs</code>, bạn có thể viết Integration Tests trong thư mục <code>tests/</code> test toàn bộ API như một client thực thụ!
+          </div>
+        </div>
+      </article>
+
+      <!-- Lesson 2 -->
+      <article class="lesson-block" id="service-folder-structure">
+        <div class="lesson-top">
+          <div>
+            <h2>11.2 Cấu trúc Thư mục Chuẩn cho một Rust API / Data Service</h2>
+            <p class="lesson-explain">
+              Đừng nhét tất cả vào 1 file <code>main.rs</code> dài 2.000 dòng, cũng đừng chia quá vụn như Java. Đây là bố cục thư mục rõ ràng, dễ bảo trì nhất mà các team Rust Backend sử dụng thực tế — tương ứng trực tiếp với cấu trúc FastAPI bạn đã quen.
+            </p>
+          </div>
+        </div>
+        <div class="code-compare">
+          <div class="code-col py">
+            <div class="code-header"><span>CẤU TRÚC FASTAPI QUEN THUỘC</span></div>
+            <pre><code>my_fastapi_service/
+├── pyproject.toml
+├── .env
+├── alembic/                 # SQL Migrations
+├── app/
+│   ├── main.py              # Khởi tạo FastAPI, Lifespan
+│   ├── config.py            # Pydantic BaseSettings
+│   ├── deps.py              # DB Pool, Redis Client
+│   ├── exceptions.py        # Custom Exception Handlers
+│   ├── schemas/             # Pydantic Request/Response
+│   ├── routers/
+│   │   ├── health.py
+│   │   └── metrics.py
+│   └── services/
+│       └── ingest.py
+└── tests/
+    └── test_metrics_api.py</code></pre>
+          </div>
+          <div class="code-col rs">
+            <div class="code-header"><span>CẤU TRÚC RUST AXUM SERVICE CHUẨN</span></div>
+            <pre><code>my_rust_service/
+├── Cargo.toml               # Khai báo dependencies &amp; release profile
+├── Cargo.lock               # Khóa cứng phiên bản thư viện
+├── .env                     # Biến môi trường chạy local
+├── migrations/              # Các file `.sql` của `sqlx migrate`
+│   └── 20261203_init.sql
+├── src/
+│   ├── main.rs              # Điểm vào mỏng: đọc config -> gọi `run()`
+│   ├── lib.rs               # Ghép Router + Middleware (để dễ test)
+│   ├── config.rs            # Struct Settings đọc từ biến môi trường
+│   ├── state.rs             # Struct `AppState` (chứa PgPool, Redis, HttpClient)
+│   ├── error.rs             # Enum `AppError` tự chuyển sang HTTP Status JSON
+│   ├── routes/
+│   │   ├── mod.rs           # Gom các nhánh route con
+│   │   ├── health.rs        # GET /healthz &amp; /readyz
+│   │   └── metrics.rs       # POST /v1/metrics, GET /v1/stats
+│   └── domain/              # Logic nghiệp vụ &amp; xử lý dữ liệu thuần
+│       ├── mod.rs
+│       └── ingest.rs
+└── tests/
+    └── api_integration.rs   # Bắn HTTP thật kiểm thử toàn luồng</code></pre>
+          </div>
+        </div>
+        <div class="lesson-notes">
+          <div class="note-card">
+            <span class="note-title">Bí quyết làm API sạch đẹp nhất trong Rust: File `src/error.rs`</span>
+            Chỉ cần cài trait <code>axum::response::IntoResponse</code> một lần cho <code>enum AppError</code> trong <code>error.rs</code>, mọi hàm route handler của bạn đều viết được kiểu <code>async fn handler(...) -&gt; Result&lt;Json&lt;Out&gt;, AppError&gt;</code> và dùng dấu <code>?</code> từ đầu đến cuối!
+          </div>
+          <div class="note-card warn">
+            <span class="note-title">Trong Rust mới không cần đặt tên `routes/mod.rs` nữa nếu không thích!</span>
+            Bạn có thể tạo file <code>src/routes.rs</code> đứng ngang hàng với thư mục <code>src/routes/health.rs</code> — IDE nhìn danh sách tab sẽ rõ tên hơn rất nhiều so với mở 5 tab cùng tên <code>mod.rs</code>!
+          </div>
+        </div>
+      </article>
+
+      <!-- Lesson 3 -->
+      <article class="lesson-block" id="startup-lifecycle-graceful">
+        <div class="lesson-top">
+          <div>
+            <h2>11.3 Kịch bản Khởi động 5 Bước &amp; Tắt An toàn (`Graceful Shutdown`)</h2>
+            <p class="lesson-explain">
+              Khi bạn deploy bản mới trên Kubernetes hoặc restart systemd trên VPS, hệ điều hành gửi tín hiệu <code>SIGTERM</code>. Nếu tắt phụt ngay lập tức, các request đang ghi DB dở sẽ bị đứt kết nối! Đây là bộ khung <code>main.rs</code> chuẩn Production xử lý trọn vẹn từ lúc bật đến lúc tắt êm ái.
+            </p>
+          </div>
+        </div>
+        <div class="code-compare">
+          <div class="code-col py">
+            <div class="code-header"><span>PYTHON (FASTAPI LIFESPAN)</span></div>
+            <pre><code>from contextlib import asynccontextmanager
+from fastapi import FastAPI
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # 1. Startup: mở DB Pool, Redis
+    app.state.db = await create_pool(settings.db_url)
+    yield
+    # 2. Shutdown: đóng kết nối sạch sẽ
+    await app.state.db.close()
+
+app = FastAPI(lifespan=lifespan)</code></pre>
+          </div>
+          <div class="code-col rs">
+            <div class="code-header"><span>RUST (`src/main.rs` CHUẨN PRODUCTION 5 BƯỚC)</span></div>
+            <pre><code>use axum::{routing::get, Router};
+use tokio::net::TcpListener;
+use tower_http::{compression::CompressionLayer, trace::TraceLayer};
+
+#[tokio::main]
+async fn main() -> anyhow::Result<()> {
+    // Bước 1: Nạp `.env` &amp; khởi tạo Structured Logger
+    let _ = dotenvy::dotenv();
+    tracing_subscriber::fmt().with_env_filter("info,tower_http=info").init();
+
+    // Bước 2: Đọc Config &amp; khởi tạo DB Pool + Migration
+    let cfg = AppConfig::from_env()?;
+    let db_pool = init_db_pool(&cfg.database_url).await?;
+
+    // Bước 3: Đóng gói AppState &amp; lắp Router + Middleware (Nén Gzip, Trace log)
+    let state = AppState { db: db_pool };
+    let app = Router::new()
+        .route("/healthz", get(|| async { "ok" }))
+        .merge(routes::api_router())
+        .layer(CompressionLayer::new())
+        .layer(TraceLayer::new_for_http())
+        .with_state(state);
+
+    // Bước 4: Mở cổng TCP
+    let listener = TcpListener::bind(&cfg.listen_addr).await?;
+    tracing::info!("Server sẵn sàng tại {}", cfg.listen_addr);
+
+    // Bước 5: Chạy Server kèm Graceful Shutdown (chờ xử lý nốt request đang dở!)
+    axum::serve(listener, app)
+        .with_graceful_shutdown(shutdown_signal())
+        .await?;
+
+    tracing::info!("Đã tắt server an toàn!");
+    Ok(())
+}
+
+async fn shutdown_signal() {
+    let _ = tokio::signal::ctrl_c().await;
+    tracing::info!("Nhận tín hiệu dừng, đang hoàn tất các request hiện tại...");
+}</code></pre>
+          </div>
+        </div>
+        <div class="lesson-notes">
+          <div class="note-card">
+            <span class="note-title">Tách biệt `/healthz` (Liveness) và `/readyz` (Readiness)</span>
+            • <code>/healthz</code>: Trả ngay <code>200 OK</code> chứng tỏ tiến trình không bị treo.<br/>
+            • <code>/readyz</code>: Gọi nhẹ <code>sqlx::query("SELECT 1").execute(&amp;state.db).await</code> — nếu DB đứt thì trả <code>503</code> để Load Balancer tạm ngưng đổ traffic vào node đó!
+          </div>
+          <div class="note-card warn">
+            <span class="note-title">Trên Linux Container nhận cả `SIGTERM`</span>
+            Khi deploy Kubernetes/Docker, ngoài <code>ctrl_c()</code> (<code>SIGINT</code>), bạn thêm nhánh lắng nghe <code>tokio::signal::unix::signal(SignalKind::terminate())</code> trong <code>tokio::select!</code> để bắt trọn tín hiệu <code>docker stop</code>.
+          </div>
+        </div>
+      </article>
+
+      <!-- Lesson 4 -->
+      <article class="lesson-block" id="background-workers">
+        <div class="lesson-top">
+          <div>
+            <h2>11.4 Chạy Background Worker / Cron định kỳ ngay cùng Service</h2>
+            <p class="lesson-explain">
+              Bên Python, hễ cần gom batch đẩy dữ liệu xuống DB mỗi 5 giây hay dọn cache định kỳ, bạn thường phải dựng thêm Celery + Redis Broker tốn thêm hạ tầng vận hành. Với Tokio, bạn có thể chạy hàng chục Background Workers song song ngay trong cùng một binary (hoặc tách binary thứ 2 trong `src/bin/worker.rs`)!
+            </p>
+          </div>
+        </div>
+        <div class="code-compare">
+          <div class="code-col py">
+            <div class="code-header"><span>PYTHON (CELERY BEAT / ASYNCIO TASK)</span></div>
+            <pre><code>async def flush_metrics_loop(db_pool) -> None:
+    while True:
+        await asyncio.sleep(5)
+        try:
+            await flush_pending_batches(db_pool)
+        except Exception as exc:
+            logger.exception("Flush lỗi: %s", exc)</code></pre>
+          </div>
+          <div class="code-col rs">
+            <div class="code-header"><span>RUST (`tokio::spawn` + `tokio::time::interval`)</span></div>
+            <pre><code>use std::time::Duration;
+
+pub fn spawn_flush_worker(pool: sqlx::PgPool) {
+    tokio::spawn(async move {
+        let mut ticker = tokio::time::interval(Duration::from_secs(5));
+        loop {
+            ticker.tick().await;
+            if let Err(err) = flush_pending_batches(&pool).await {
+                tracing::error!(error = %err, "Flush batch định kỳ thất bại");
+            }
+        }
+    });
+}
+
+// Hoặc tạo nhiều file chạy riêng từ CÙNG 1 project bằng thư mục `src/bin/`:
+// - `src/bin/api.rs`    -> build ra binary `./target/release/api`
+// - `src/bin/worker.rs` -> build ra binary `./target/release/worker`</code></pre>
+          </div>
+        </div>
+        <div class="lesson-notes">
+          <div class="note-card">
+            <span class="note-title">Tính năng `src/bin/*.rs` cực kỳ tiện lợi!</span>
+            Không cần tạo nhiều repo: bất kỳ file <code>.rs</code> nào đặt trong <code>src/bin/</code> đều được Cargo tự động biên dịch thành một file chạy độc lập dùng chung toàn bộ code trong <code>src/lib.rs</code>!
+          </div>
+          <div class="note-card warn">
+            <span class="note-title">Dùng Bounded Channel (`mpsc::channel(10_000)`) làm hàng đợi nội bộ</span>
+            Khi API nhận triệu request rồi đẩy sang background task ghi Parquet/Postgres, luôn dùng <strong>kênh có giới hạn dung lượng</strong> (bounded channel) để tạo Backpressure chống tràn RAM khi DB đích bị chậm!
+          </div>
+        </div>
+      </article>
+
+      <!-- Lesson 5 -->
+      <article class="lesson-block" id="release-profile-tuning">
+        <div class="lesson-top">
+          <div>
+            <h2>11.5 Cấu hình `[profile.release]` để Tối ưu Tốc độ &amp; Thu nhỏ File chạy</h2>
+            <p class="lesson-explain">
+              Trước khi đem build lên server, hãy luôn thêm 6 dòng cấu hình dưới đây vào cuối file <code>Cargo.toml</code> gốc. Nó bật tối ưu hóa liên module (LTO) và cắt bỏ ký hiệu debug thừa, giúp file binary nhỏ gọn chỉ còn vài MB và chạy nhanh hơn nữa!
+            </p>
+          </div>
+        </div>
+        <div class="code-compare">
+          <div class="code-col py">
+            <div class="code-header"><span>PYTHON (`pyproject.toml`)</span></div>
+            <pre><code>[project]
+name = "analytics-api"
+version = "0.1.0"
+requires-python = ">=3.12"
+# Python thông dịch mã bytecode lúc chạy nên không có bước
+# tối ưu hóa mã máy toàn cục lúc đóng gói.</code></pre>
+          </div>
+          <div class="code-col rs">
+            <div class="code-header"><span>RUST (THÊM VÀO CUỐI `Cargo.toml`)</span></div>
+            <pre><code>[profile.release]
+opt-level = 3        # Mức tối ưu tốc độ CPU cao nhất
+lto = "thin"         # Link-Time Optimization xuyên qua mọi crate thư viện
+codegen-units = 1    # Gom tối ưu hóa toàn cục tốt hơn
+strip = "symbols"    # Gọt bỏ bảng ký hiệu thừa -> giảm 50-70% dung lượng file!
+panic = "abort"      # Nhẹ hơn và dừng tiến trình ngay lập tức cho systemd/K8s restart</code></pre>
+          </div>
+        </div>
+        <div class="lesson-notes">
+          <div class="note-card">
+            <span class="note-title">Sự khác biệt thực tế sau khi thêm `[profile.release]`</span>
+            Một API server <code>axum + sqlx + serde + reqwest</code> mặc định nặng ~45MB sẽ rút gọn chỉ còn <strong>~11MB</strong> duy nhất và đạt thông lượng tối đa của phần cứng!
+          </div>
+          <div class="note-card warn">
+            <span class="note-title">Chỉ áp dụng cho `cargo build --release`</span>
+            Cấu hình này không làm chậm tốc độ <code>cargo check</code> / <code>cargo run</code> hàng ngày khi bạn code trên máy cá nhân, mà chỉ kích hoạt khi đóng gói bản <code>--release</code> đem lên server.
+          </div>
+        </div>
+      </article>
+
+      <nav class="pager" id="chapterPager"></nav>
+    </main>
+  </div>
+
+  <script src="rosetta.js"></script>
+</body>
+</html>

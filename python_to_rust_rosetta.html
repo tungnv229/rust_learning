@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tổng quan &amp; Mục lục | Python ↔ Rust Rosetta</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="pages/rosetta.css" />
+</head>
+<body data-page="home">
+
+  <header class="topbar">
+    <a class="brand" href="python_to_rust_rosetta.html">
+      <span class="brand-badge">PY → RS</span>
+      <span class="brand-title">Python ↔ Rust Rosetta Manual</span>
+    </a>
+    <div class="topbar-right">
+      <div class="progress-pill">
+        <span id="globalProgressText">0/52 mục</span>
+        <div class="progress-track"><div class="progress-fill" id="globalProgressFill"></div></div>
+      </div>
+      <button class="btn" id="themeToggleBtn" type="button">Sáng / Tối</button>
+    </div>
+  </header>
+
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="sidebar-label">Lộ trình 7 Chương Cú pháp</div>
+      <ul class="nav-list" id="sidebarNav"></ul>
+      <div id="pageTocWrap">
+        <div class="sidebar-label">Trong trang này</div>
+        <ul class="toc-list" id="pageToc"></ul>
+      </div>
+    </aside>
+
+    <main class="content-area">
+      <header class="chapter-header">
+        <div class="chapter-eyebrow">Sổ tay Chuyển đổi Tư duy • Học từng phần dễ hiểu</div>
+        <h1>Từ Python sang Rust theo từng Chương Cú pháp</h1>
+        <p class="chapter-lead">
+          Tài liệu được chia thành <strong>12 chương độc lập (52 chủ đề thực chiến)</strong> bao trọn từ cú pháp cơ bản, OOP, xử lý lỗi, kết nối Database (Postgres, Redis, DuckDB), đến cách khởi tạo cấu trúc Project mới, đóng gói Docker 25MB và Deploy lên Server Linux. Nhấn phím <code>/</code> để tìm nhanh bất kỳ chủ đề nào ở thanh bên trái.
+        </p>
+      </header>
+
+      <section class="hub-grid">
+        <a class="chapter-card" href="pages/01-basics.html">
+          <div>
+            <div class="chapter-card-num">CHƯƠNG 01 • <span data-chapter-progress="ch01">0/4 đã hiểu</span></div>
+            <h3>Biến, Hàm &amp; Luồng điều khiển</h3>
+            <p>Hiểu biến bất biến mặc định (<code>let</code> vs <code>let mut</code>), kiểu số rõ kích thước, cách viết hàm <code>fn</code> và trả về bằng biểu thức không dấu chấm phẩy.</p>
+          </div>
+          <div class="tag-row">
+            <span class="mini-tag">let / mut</span>
+            <span class="mini-tag">Shadowing</span>
+            <span class="mini-tag">fn -&gt; T</span>
+            <span class="mini-tag">if / for / match</span>
+          </div>
+        </a>
+
+        <a class="chapter-card" href="pages/02-ownership.html">
+          <div>
+            <div class="chapter-card-num">CHƯƠNG 02 • <span data-chapter-progress="ch02">0/4 đã hiểu</span></div>
+            <h3>Ownership, Borrowing &amp; Slice</h3>
+            <p>Khác biệt lớn nhất giữa Python và Rust: vì sao gán biến lại làm mất biến cũ (Move), cách mượn <code>&amp;T</code> / <code>&amp;mut T</code> và cắt chuỗi zero-copy <code>&amp;str</code>.</p>
+          </div>
+          <div class="tag-row">
+            <span class="mini-tag">Move vs Copy</span>
+            <span class="mini-tag">&amp;T / &amp;mut T</span>
+            <span class="mini-tag">String vs &amp;str</span>
+            <span class="mini-tag">&amp;[T]</span>
+          </div>
+        </a>
+
+        <a class="chapter-card" href="pages/03-collections.html">
+          <div>
+            <div class="chapter-card-num">CHƯƠNG 03 • <span data-chapter-progress="ch03">0/4 đã hiểu</span></div>
+            <h3>String, Vec &amp; HashMap</h3>
+            <p>Đối chiếu trực tiếp các hàm xử lý chuỗi, <code>list</code> → <code>Vec&lt;T&gt;</code>, <code>dict</code> → <code>HashMap&lt;K, V&gt;</code> và kỹ thuật group-by cực nhanh với Entry API.</p>
+          </div>
+          <div class="tag-row">
+            <span class="mini-tag">split / trim / join</span>
+            <span class="mini-tag">Vec::push / get</span>
+            <span class="mini-tag">HashMap::entry</span>
+            <span class="mini-tag">HashSet</span>
+          </div>
+        </a>
+
+        <a class="chapter-card" href="pages/04-structs-traits.html">
+          <div>
+            <div class="chapter-card-num">CHƯƠNG 04 • <span data-chapter-progress="ch04">0/4 đã hiểu</span></div>
+            <h3>Struct, Enum &amp; Trait (OOP kiểu Rust)</h3>
+            <p>Thay thế <code>@dataclass</code> và kế thừa class trong Python bằng bộ ba <code>struct</code> + <code>impl</code> + <code>enum</code> mang dữ liệu và giao diện <code>trait</code>.</p>
+          </div>
+          <div class="tag-row">
+            <span class="mini-tag">struct / impl</span>
+            <span class="mini-tag">Algebraic enum</span>
+            <span class="mini-tag">let ... else</span>
+            <span class="mini-tag">trait / Generic</span>
+          </div>
+        </a>
+
+        <a class="chapter-card" href="pages/05-iterators.html">
+          <div>
+            <div class="chapter-card-num">CHƯƠNG 05 • <span data-chapter-progress="ch05">0/3 đã hiểu</span></div>
+            <h3>Closure &amp; Iterator (Comprehension)</h3>
+            <p>Chuyển đổi mượt mà từ <code>lambda</code> và List/Dict Comprehension của Python sang chuỗi <code>.iter().filter().map().collect()</code> tốc độ C++.</p>
+          </div>
+          <div class="tag-row">
+            <span class="mini-tag">|x| closure</span>
+            <span class="mini-tag">iter / into_iter</span>
+            <span class="mini-tag">filter_map</span>
+            <span class="mini-tag">sort_by_key</span>
+          </div>
+        </a>
+
+        <a class="chapter-card" href="pages/06-errors-modules.html">
+          <div>
+            <div class="chapter-card-num">CHƯƠNG 06 • <span data-chapter-progress="ch06">0/4 đã hiểu</span></div>
+            <h3>Option, Result (?) &amp; Modules</h3>
+            <p>Loại bỏ triệt để lỗi <code>NoneType</code> và <code>try/except</code> ẩn giấu bằng <code>Option&lt;T&gt;</code>, <code>Result&lt;T, E&gt;</code>, toán tử <code>?</code> và cách tách file <code>mod / use</code>.</p>
+          </div>
+          <div class="tag-row">
+            <span class="mini-tag">Option&lt;T&gt;</span>
+            <span class="mini-tag">Result&lt;T, E&gt;</span>
+            <span class="mini-tag">Toán tử ?</span>
+            <span class="mini-tag">mod / pub / use</span>
+          </div>
+        </a>
+
+        <a class="chapter-card" href="pages/07-api-data.html">
+          <div>
+            <div class="chapter-card-num">CHƯƠNG 07 • <span data-chapter-progress="ch07">0/5 đã hiểu</span></div>
+            <h3>Thực chiến Data, Async &amp; Web API</h3>
+            <p>Ánh xạ bộ công cụ nghề của bạn: <code>Pydantic</code> → <code>serde</code>, <code>multiprocessing</code> → <code>rayon</code>, <code>Polars</code>, <code>FastAPI</code> → <code>axum</code> + <code>sqlx</code> và cầu nối <code>PyO3</code>.</p>
+          </div>
+          <div class="tag-row">
+            <span class="mini-tag">serde_json</span>
+            <span class="mini-tag">rayon par_iter</span>
+            <span class="mini-tag">polars</span>
+            <span class="mini-tag">axum + sqlx</span>
+            <span class="mini-tag">PyO3</span>
+          </div>
+        </a>
+
+        <a class="chapter-card" href="pages/08-oop-patterns.html">
+          <div>
+            <div class="chapter-card-num">CHƯƠNG 08 • <span data-chapter-progress="ch08">0/5 đã hiểu</span></div>
+            <h3>Hướng Đối Tượng Chuyên sâu (OOP)</h3>
+            <p>Giải đáp trọn vẹn cách viết OOP khi không có kế thừa class: Encapsulation, Builder Pattern, Composition + Trait, Dependency Injection <code>Arc&lt;dyn Trait&gt;</code> &amp; Dunder Traits.</p>
+          </div>
+          <div class="tag-row">
+            <span class="mini-tag">Builder Pattern</span>
+            <span class="mini-tag">Composition</span>
+            <span class="mini-tag">Arc&lt;dyn Trait&gt;</span>
+            <span class="mini-tag">Drop / Display</span>
+          </div>
+        </a>
+
+        <a class="chapter-card" href="pages/09-database.html">
+          <div>
+            <div class="chapter-card-num">CHƯƠNG 09 • <span data-chapter-progress="ch09">0/5 đã hiểu</span></div>
+            <h3>Kết nối Database Toàn diện</h3>
+            <p>Từ Connection Pool, Migration, CRUD <code>FromRow</code>, Transaction tự Rollback, Bulk Insert vạn dòng đến Streaming chống OOM, <code>SeaORM</code>, <code>Redis</code> &amp; <code>DuckDB</code>.</p>
+          </div>
+          <div class="tag-row">
+            <span class="mini-tag">PgPool / SQLite</span>
+            <span class="mini-tag">Transaction</span>
+            <span class="mini-tag">Bulk Insert</span>
+            <span class="mini-tag">Redis &amp; DuckDB</span>
+          </div>
+        </a>
+
+        <a class="chapter-card" href="pages/10-production-essentials.html">
+          <div>
+            <div class="chapter-card-num">CHƯƠNG 10 • <span data-chapter-progress="ch10">0/4 đã hiểu</span></div>
+            <h3>HTTP Client, Config, Log, DateTime &amp; Test</h3>
+            <p>Bộ đồ nghề hàng ngày: gọi API bằng <code>reqwest</code>, đọc <code>.env</code>, xử lý múi giờ <code>chrono</code>, <code>tracing</code> JSON log, viết CLI với <code>clap</code> và <code>#[tokio::test]</code>.</p>
+          </div>
+          <div class="tag-row">
+            <span class="mini-tag">reqwest</span>
+            <span class="mini-tag">dotenvy / chrono</span>
+            <span class="mini-tag">tracing</span>
+            <span class="mini-tag">clap &amp; test</span>
+          </div>
+        </a>
+
+        <a class="chapter-card" href="pages/11-project-setup-architecture.html">
+          <div>
+            <div class="chapter-card-num">CHƯƠNG 11 • <span data-chapter-progress="ch11">0/5 đã hiểu</span></div>
+            <h3>Khởi tạo Project &amp; Kiến trúc Service</h3>
+            <p>Bắt đầu từ con số 0: <code>cargo new</code> &amp; Workspace, cây thư mục chuẩn cho API Service, kịch bản khởi động 5 bước kèm Graceful Shutdown, Background Worker &amp; tối ưu Release.</p>
+          </div>
+          <div class="tag-row">
+            <span class="mini-tag">cargo new / watch</span>
+            <span class="mini-tag">Folder Layout</span>
+            <span class="mini-tag">Graceful Shutdown</span>
+            <span class="mini-tag">Background Worker</span>
+          </div>
+        </a>
+
+        <a class="chapter-card" href="pages/12-build-and-deploy.html">
+          <div>
+            <div class="chapter-card-num">CHƯƠNG 12 • <span data-chapter-progress="ch12">0/5 đã hiểu</span></div>
+            <h3>Build &amp; Deploy lên Server Thực tế</h3>
+            <p>Vận hành không cần Gunicorn, Multi-stage <code>Dockerfile</code> 25MB với <code>cargo-chef</code>, Cross-compile từ Mac sang VPS Linux (<code>scp</code> 1 file), <code>systemd</code> + Caddy/Nginx &amp; CI/CD.</p>
+          </div>
+          <div class="tag-row">
+            <span class="mini-tag">Docker 25MB</span>
+            <span class="mini-tag">Mac → Linux musl</span>
+            <span class="mini-tag">systemd / Caddy</span>
+            <span class="mini-tag">GitHub Actions</span>
+          </div>
+        </a>
+      </section>
+
+      <section class="syntax-summary">
+        <div class="summary-bar">
+          <div>Bức tranh Lớn: 4 Thay đổi Tư duy Cốt lõi từ Python sang Rust</div>
+          <span>Đọc 2 phút trước khi vào Chương 1</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th style="width: 22%">Khía cạnh</th>
+                <th style="width: 38%" class="col-py">Thói quen bên Python</th>
+                <th style="width: 40%" class="col-rs">Quy tắc mới bên Rust</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>1. Kiểm tra Kiểu</strong></td>
+                <td>Kiểm tra lúc chạy (Runtime). Sai kiểu chỉ phát hiện khi dòng code đó thực sự được gọi tới.</td>
+                <td>Kiểm tra 100% lúc biên dịch (Compile-time). Biên dịch xong là yên tâm không có lỗi sai tên hàm hay sai kiểu.</td>
+              </tr>
+              <tr>
+                <td><strong>2. Khả biến (Mutability)</strong></td>
+                <td>Mọi biến và <code>list</code>/<code>dict</code> đều sửa đổi tự do mặc định.</td>
+                <td>Mọi biến <strong>bất biến mặc định</strong> (<code>let</code>). Muốn sửa giá trị bắt buộc khai báo rõ <code>let mut</code>.</td>
+              </tr>
+              <tr>
+                <td><strong>3. Quản lý RAM</strong></td>
+                <td>Garbage Collector tự dọn rác định kỳ, đi kèm khóa GIL cản trở đa luồng CPU.</td>
+                <td><strong>Ownership</strong>: Mỗi dữ liệu có 1 chủ sở hữu, ra khỏi dấu <code>}</code> là giải phóng RAM ngay lập tức, không có GIL.</td>
+              </tr>
+              <tr>
+                <td><strong>4. Null &amp; Exception</strong></td>
+                <td>Bất kỳ biến nào cũng có thể là <code>None</code>; bất kỳ hàm nào cũng có thể <code>raise</code> lỗi ngầm.</td>
+                <td>Không có <code>null</code> hay exception ngầm. Phải mở hộp <code>Option&lt;T&gt;</code> và <code>Result&lt;T, E&gt;</code> tường minh.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <nav class="pager" id="chapterPager"></nav>
+    </main>
+  </div>
+
+  <script src="pages/rosetta.js"></script>
+</body>
+</html>

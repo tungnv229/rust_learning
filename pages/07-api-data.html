@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chương 07: Thực chiến Data, Async &amp; Web API | Python ↔ Rust</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="rosetta.css" />
+</head>
+<body data-page="ch07">
+
+  <header class="topbar">
+    <a class="brand" href="../python_to_rust_rosetta.html">
+      <span class="brand-badge">PY → RS</span>
+      <span class="brand-title">Python ↔ Rust Rosetta Manual</span>
+    </a>
+    <div class="topbar-right">
+      <div class="progress-pill">
+        <span id="globalProgressText">0/28 mục</span>
+        <div class="progress-track"><div class="progress-fill" id="globalProgressFill"></div></div>
+      </div>
+      <button class="btn" id="themeToggleBtn" type="button">Sáng / Tối</button>
+    </div>
+  </header>
+
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="sidebar-label">Lộ trình 7 Chương Cú pháp</div>
+      <ul class="nav-list" id="sidebarNav"></ul>
+      <div id="pageTocWrap">
+        <div class="sidebar-label">Trong trang này</div>
+        <ul class="toc-list" id="pageToc"></ul>
+      </div>
+    </aside>
+
+    <main class="content-area">
+      <header class="chapter-header">
+        <div class="chapter-eyebrow">Chương 07 • Tuần 8–16 • Đích đến Nghề nghiệp của bạn</div>
+        <h1>Thực chiến Data Engineering, Async &amp; Web API</h1>
+        <p class="chapter-lead">
+          Tổng hợp toàn bộ các thư viện trụ cột khi bạn dùng Rust để viết <strong>API chịu tải cao</strong> và <strong>Xử lý dữ liệu lớn</strong>, đối chiếu trực diện với bộ công cụ Python bạn đã quen thuộc.
+        </p>
+      </header>
+
+      <section class="syntax-summary">
+        <div class="summary-bar">
+          <div>Bảng Đối chiếu Hệ sinh thái Thư viện (Python Stack ↔ Rust Stack)</div>
+          <span>Bộ khung chuẩn Production năm 2026</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Bài toán</th>
+                <th class="col-py">Thư viện Python</th>
+                <th class="col-rs">Crate chuẩn bên Rust</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>JSON &amp; Schema</strong></td>
+                <td><code class="py-pill">pydantic</code> / <code class="py-pill">orjson</code></td>
+                <td><code class="rs-pill">serde</code> + <code class="rs-pill">serde_json</code></td>
+              </tr>
+              <tr>
+                <td><strong>Đa nhân CPU (Data)</strong></td>
+                <td><code class="py-pill">multiprocessing</code> / <code class="py-pill">concurrent.futures</code></td>
+                <td><code class="rs-pill">rayon</code> (<code>.par_iter()</code>)</td>
+              </tr>
+              <tr>
+                <td><strong>DataFrame &amp; Parquet</strong></td>
+                <td><code class="py-pill">pandas</code> / <code class="py-pill">polars</code> / <code class="py-pill">pyarrow</code></td>
+                <td><code class="rs-pill">polars</code> / <code class="rs-pill">arrow</code> / <code class="rs-pill">parquet</code> / <code class="rs-pill">duckdb</code></td>
+              </tr>
+              <tr>
+                <td><strong>Async Runtime &amp; HTTP</strong></td>
+                <td><code class="py-pill">asyncio</code> + <code class="py-pill">FastAPI</code> + <code class="py-pill">httpx</code></td>
+                <td><code class="rs-pill">tokio</code> + <code class="rs-pill">axum</code> + <code class="rs-pill">reqwest</code></td>
+              </tr>
+              <tr>
+                <td><strong>SQL Database</strong></td>
+                <td><code class="py-pill">SQLAlchemy</code> / <code class="py-pill">asyncpg</code></td>
+                <td><code class="rs-pill">sqlx</code> (kiểm tra SQL lúc compile) / <code class="rs-pill">sea-orm</code></td>
+              </tr>
+              <tr>
+                <td><strong>Nhúng Rust vào Python</strong></td>
+                <td><code class="py-pill">Cython</code> / <code class="py-pill">ctypes</code></td>
+                <td><code class="rs-pill">pyo3</code> + công cụ đóng gói <code class="rs-pill">maturin</code></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Lesson 1 -->
+      <article class="lesson-block" id="serde-json">
+        <div class="lesson-top">
+          <div>
+            <h2>7.1 `Pydantic` / `json` vs `serde` (Parse JSON tốc độ hàng GB/giây)</h2>
+            <p class="lesson-explain">
+              Bản thân lõi <code>pydantic-core</code> và <code>orjson</code> bên Python được viết bằng chính <code>serde</code> trên Rust! Khi gắn <code>#[derive(Serialize, Deserialize)]</code>, trình biên dịch sinh sẵn mã parse chuyên biệt cho đúng các trường của struct mà không tốn phản xạ kiểu (reflection) lúc chạy.
+            </p>
+          </div>
+        </div>
+        <div class="code-compare">
+          <div class="code-col py">
+            <div class="code-header"><span>PYTHON (PYDANTIC)</span></div>
+            <pre><code>from pydantic import BaseModel, Field
+
+class MetricEvent(BaseModel):
+    event_id: str
+    user_id: int
+    tags: list[str] = Field(default_factory=list)
+    latency_ms: float | None = None
+
+raw = '{"event_id": "e1", "user_id": 99}'
+evt = MetricEvent.model_validate_json(raw)
+out = evt.model_dump_json()</code></pre>
+          </div>
+          <div class="code-col rs">
+            <div class="code-header"><span>RUST (SERDE)</span></div>
+            <pre><code>use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct MetricEvent {
+    pub event_id: String,
+    pub user_id: u64,
+    #[serde(default)]
+    pub tags: Vec<String>,
+    pub latency_ms: Option<f64>,
+}
+
+let raw = r#"{"event_id": "e1", "user_id": 99}"#;
+let evt: MetricEvent = serde_json::from_str(raw)?;
+let out: String = serde_json::to_string(&evt)?;</code></pre>
+          </div>
+        </div>
+        <div class="lesson-notes">
+          <div class="note-card">
+            <span class="note-title">Một lần khai báo dùng cho mọi định dạng</span>
+            Cùng một struct gắn <code>Serialize, Deserialize</code> tự động đọc/ghi được sang cả JSON (<code>serde_json</code>), CSV (<code>csv</code>), TOML (<code>toml</code>), YAML, MessagePack hay Parquet!
+          </div>
+          <div class="note-card warn">
+            <span class="note-title">Đổi kiểu đặt tên camelCase ↔ snake_case tự động</span>
+            Khi frontend gửi JSON dạng <code>{"eventId": "e1", "userId": 99}</code>, chỉ cần thêm 1 dòng <code>#[serde(rename_all = "camelCase")]</code> trên đầu struct!
+          </div>
+        </div>
+      </article>
+
+      <!-- Lesson 2 -->
+      <article class="lesson-block" id="rayon-parallel">
+        <div class="lesson-top">
+          <div>
+            <h2>7.2 Vượt khóa GIL: `multiprocessing` vs Song song hóa 1 dòng với `rayon`</h2>
+            <p class="lesson-explain">
+              Bên Python, muốn chạy hết 8–12 nhân CPU trên máy Mac để biến đổi dữ liệu, bạn phải bật <code>ProcessPoolExecutor</code> làm tốn RAM nhân bản tiến trình và tốn CPU đóng gói pickle dữ liệu qua lại. Bên Rust, <code>rayon</code> chia việc trên cùng một vùng nhớ chung với đúng <strong>1 từ khóa đổi từ `.iter()` sang `.par_iter()`</strong>!
+            </p>
+          </div>
+        </div>
+        <div class="code-compare">
+          <div class="code-col py">
+            <div class="code-header"><span>PYTHON</span></div>
+            <pre><code>from concurrent.futures import ProcessPoolExecutor
+
+def transform_row(line: str) -> int:
+    return sum(ord(c) for c in line.strip().lower())
+
+# Tốn chi phí copy dữ liệu sang nhiều process con:
+with ProcessPoolExecutor() as pool:
+    scores = list(pool.map(transform_row, million_lines))</code></pre>
+          </div>
+          <div class="code-col rs">
+            <div class="code-header"><span>RUST (RAYON)</span></div>
+            <pre><code>use rayon::prelude::*;
+
+fn transform_row(line: &str) -> u64 {
+    line.trim().bytes().map(|b| b.to_ascii_lowercase() as u64).sum()
+}
+
+// Vắt kiệt 100% mọi nhân CPU trên máy chung 1 vùng RAM (0 copy!):
+let scores: Vec<u64> = million_lines
+    .par_iter()
+    .map(|line| transform_row(line))
+    .collect();</code></pre>
+          </div>
+        </div>
+        <div class="lesson-notes">
+          <div class="note-card">
+            <span class="note-title">Không bao giờ sợ Race Condition</span>
+            Nếu bên trong closure của <code>.par_iter()</code> bạn vô tình sửa chung một biến không có khóa bảo vệ, <code>rustc</code> từ chối biên dịch ngay lập tức thay vì sinh ra kết quả sai ngẫu nhiên như C++/Java!
+          </div>
+          <div class="note-card warn">
+            <span class="note-title">Khi gọi `rayon` bên trong Web Server `axum`/`tokio`</span>
+            Tác vụ ngốn CPU dài hơn vài mili-giây cần bọc trong <code>tokio::task::spawn_blocking(|| { ... })</code> để các luồng mạng của Tokio vẫn phản hồi healthcheck/API khác tức thì.
+          </div>
+        </div>
+      </article>
+
+      <!-- Lesson 3 -->
+      <article class="lesson-block" id="polars-data">
+        <div class="lesson-top">
+          <div>
+            <h2>7.3 Xử lý Bảng &amp; Parquet lớn: `Polars` trên Python vs Native Rust `polars`</h2>
+            <p class="lesson-explain">
+              Cú pháp Lazy Expression của Polars bên Rust gần như giống hệt bên Python, giúp bạn tái sử dụng ngay tư duy Data Engineering sẵn có để đóng gói những dịch vụ xử lý dữ liệu siêu gọn nhẹ.
+            </p>
+          </div>
+        </div>
+        <div class="code-compare">
+          <div class="code-col py">
+            <div class="code-header"><span>PYTHON (POLARS)</span></div>
+            <pre><code>import polars as pl
+
+summary = (
+    pl.scan_parquet("logs/*.parquet")
+    .filter(pl.col("status_code") >= 400)
+    .group_by("endpoint")
+    .agg([
+        pl.len().alias("errors"),
+        pl.col("latency_ms").mean().alias("avg_ms"),
+    ])
+    .collect()
+)</code></pre>
+          </div>
+          <div class="code-col rs">
+            <div class="code-header"><span>RUST (POLARS)</span></div>
+            <pre><code>use polars::prelude::*;
+
+let summary = LazyFrame::scan_parquet("logs/*.parquet", Default::default())?
+    .filter(col("status_code").gt_eq(lit(400)))
+    .group_by([col("endpoint")])
+    .agg([
+        len().alias("errors"),
+        col("latency_ms").mean().alias("avg_ms"),
+    ])
+    .collect()?;</code></pre>
+          </div>
+        </div>
+        <div class="lesson-notes">
+          <div class="note-card">
+            <span class="note-title">Một lựa chọn cực mạnh khác: `duckdb-rs`</span>
+            Ngoài Polars, bạn cũng có thể nhúng trực tiếp engine phân tích SQL cột <code>duckdb</code> vào ứng dụng Rust để chạy truy vấn OLAP thẳng trên file Parquet/CSV/S3!
+          </div>
+          <div class="note-card warn">
+            <span class="note-title">Mẹo giữ thời gian build nhanh với Polars</span>
+            Polars là một crate đồ sộ; trong <code>Cargo.toml</code> chỉ nên bật đúng những tính năng bạn dùng như <code>features = ["lazy", "parquet", "csv"]</code>.
+          </div>
+        </div>
+      </article>
+
+      <!-- Lesson 4 -->
+      <article class="lesson-block" id="axum-tokio-sqlx">
+        <div class="lesson-top">
+          <div>
+            <h2>7.4 Xây dựng Async Web API: `FastAPI` vs `axum` + `tokio` + `sqlx`</h2>
+            <p class="lesson-explain">
+              Nếu bạn đã quen viết route <code>async def</code> trong <strong>FastAPI</strong>, bạn sẽ thấy cực kỳ thân thuộc với <strong>Axum</strong>: tham số của hàm handler tự động bóc tách Path, Query, JSON body và Database Pool theo kiểu tĩnh hoàn toàn!
+            </p>
+          </div>
+        </div>
+        <div class="code-compare">
+          <div class="code-col py">
+            <div class="code-header"><span>PYTHON (FASTAPI)</span></div>
+            <pre><code>from fastapi import FastAPI
+from pydantic import BaseModel
+
+app = FastAPI()
+
+class IngestReq(BaseModel):
+    endpoint: str
+    latency_ms: float
+
+@app.post("/metrics", status_code=201)
+async def ingest(body: IngestReq):
+    await db.execute(
+        "INSERT INTO metrics(endpoint, latency_ms) VALUES ($1, $2)",
+        body.endpoint, body.latency_ms
+    )
+    return {"saved": True}</code></pre>
+          </div>
+          <div class="code-col rs">
+            <div class="code-header"><span>RUST (AXUM + TOKIO + SQLX)</span></div>
+            <pre><code>use axum::{extract::State, http::StatusCode, routing::post, Json, Router};
+use serde::{Deserialize, Serialize};
+use sqlx::PgPool;
+
+#[derive(Deserialize)]
+struct IngestReq { endpoint: String, latency_ms: f64 }
+
+#[derive(Serialize)]
+struct IngestRes { saved: bool }
+
+async fn ingest(
+    State(pool): State<PgPool>,
+    Json(body): Json<IngestReq>,
+) -> Result<(StatusCode, Json<IngestRes>), StatusCode> {
+    sqlx::query!("INSERT INTO metrics(endpoint, latency_ms) VALUES ($1, $2)",
+        body.endpoint, body.latency_ms)
+        .execute(&pool).await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+
+    Ok((StatusCode::CREATED, Json(IngestRes { saved: true })))
+}
+
+#[tokio::main]
+async fn main() {
+    let pool = PgPool::connect(&std::env::var("DATABASE_URL").unwrap()).await.unwrap();
+    let app = Router::new().route("/metrics", post(ingest)).with_state(pool);
+    let listener = tokio::net::TcpListener::bind("0.0.0.0:3000").await.unwrap();
+    axum::serve(listener, app).await.unwrap();
+}</code></pre>
+          </div>
+        </div>
+        <div class="lesson-notes">
+          <div class="note-card">
+            <span class="note-title">Khác biệt vị trí từ khóa `.await`</span>
+            Trong Python bạn viết <code>await fetch()</code> ở đầu câu. Trong Rust, <code>.await</code> đặt ở <strong>cuối lời gọi</strong> giúp bạn nối chuỗi cực gọn: <code>client.get(url).send().await?.json::&lt;Data&gt;().await?</code>!
+          </div>
+          <div class="note-card warn">
+            <span class="note-title">Tự sinh trang tài liệu Swagger UI giống FastAPI `/docs`</span>
+            Kết hợp thêm crate <code>utoipa</code> + <code>utoipa-swagger-ui</code> là API <code>axum</code> của bạn có ngay giao diện Swagger OpenAPI tương tác y hệt FastAPI!
+          </div>
+        </div>
+      </article>
+
+      <!-- Lesson 5 -->
+      <article class="lesson-block" id="pyo3-extension">
+        <div class="lesson-top">
+          <div>
+            <h2>7.5 Vũ khí Bí mật: Viết Thư viện Rust gọi trực tiếp từ Python với `PyO3`</h2>
+            <p class="lesson-explain">
+              Bạn không cần bỏ Python để dùng Rust! Cách tiếp cận thông minh nhất của một Python Data/Backend Engineer là giữ nguyên hệ sinh thái Python/Jupyter/Airflow, rồi viết các hàm ngốn CPU bằng Rust qua <code>PyO3</code> để tăng tốc <strong>20x – 100x</strong>.
+            </p>
+          </div>
+        </div>
+        <div class="code-compare">
+          <div class="code-col py">
+            <div class="code-header"><span>BÊN PYTHON (GỌI NHƯ THƯ VIỆN BÌNH THƯỜNG)</span></div>
+            <pre><code># Sau khi chạy `maturin develop --release`:
+import fast_etl_rs
+
+# Truyền dữ liệu từ Python sang Rust xử lý đa luồng rồi nhận kết quả:
+anomalies = fast_etl_rs.detect_spikes([12.0, 15.2, 480.0, 14.1], 3.0)
+print(anomalies)  # [2]</code></pre>
+          </div>
+          <div class="code-col rs">
+            <div class="code-header"><span>BÊN RUST (SRC/LIB.RS VỚI PYO3)</span></div>
+            <pre><code>use pyo3::prelude::*;
+
+#[pyfunction]
+fn detect_spikes(py: Python<'_>, values: Vec<f64>, z_limit: f64) -> Vec<usize> {
+    // `py.detach` / `allow_threads` mở khóa GIL để Rust chạy full tốc độ!
+    py.allow_threads(|| {
+        if values.is_empty() { return vec![]; }
+        let n = values.len() as f64;
+        let mean = values.iter().sum::<f64>() / n;
+        let std = (values.iter().map(|v| (v - mean).powi(2)).sum::<f64>() / n).sqrt();
+        if std == 0.0 { return vec![]; }
+
+        values.iter()
+            .enumerate()
+            .filter_map(|(idx, &v)| (((v - mean).abs() / std) >= z_limit).then_some(idx))
+            .collect()
+    })
+}
+
+#[pymodule]
+fn fast_etl_rs(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_function(wrap_pyfunction!(detect_spikes, m)?)?;
+    Ok(())
+}</code></pre>
+          </div>
+        </div>
+        <div class="lesson-notes">
+          <div class="note-card">
+            <span class="note-title">Chia sẻ Arrow / Polars Zero-Copy giữa Python và Rust</span>
+            Với crate <code>pyo3-polars</code> hoặc chuẩn Apache Arrow C Data Interface, bạn còn có thể truyền cả bảng DataFrame hàng triệu dòng từ Python sang hàm Rust trong <strong>0 mili-giây (không copy RAM)</strong>!
+          </div>
+          <div class="note-card warn">
+            <span class="note-title">Quy tắc thiết kế biên giao tiếp Python ↔ Rust</span>
+            Đừng gọi hàm Rust bên trong vòng lặp <code>for</code> hàng triệu lần của Python; hãy đẩy cả mảng/batch sang để vòng lặp chạy trọn vẹn bên phía Rust!
+          </div>
+        </div>
+      </article>
+
+      <nav class="pager" id="chapterPager"></nav>
+    </main>
+  </div>
+
+  <script src="rosetta.js"></script>
+</body>
+</html>

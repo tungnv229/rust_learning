@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chương 06: Option, Result (?) &amp; Modules | Python ↔ Rust</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="rosetta.css" />
+</head>
+<body data-page="ch06">
+
+  <header class="topbar">
+    <a class="brand" href="../python_to_rust_rosetta.html">
+      <span class="brand-badge">PY → RS</span>
+      <span class="brand-title">Python ↔ Rust Rosetta Manual</span>
+    </a>
+    <div class="topbar-right">
+      <div class="progress-pill">
+        <span id="globalProgressText">0/28 mục</span>
+        <div class="progress-track"><div class="progress-fill" id="globalProgressFill"></div></div>
+      </div>
+      <button class="btn" id="themeToggleBtn" type="button">Sáng / Tối</button>
+    </div>
+  </header>
+
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="sidebar-label">Lộ trình 7 Chương Cú pháp</div>
+      <ul class="nav-list" id="sidebarNav"></ul>
+      <div id="pageTocWrap">
+        <div class="sidebar-label">Trong trang này</div>
+        <ul class="toc-list" id="pageToc"></ul>
+      </div>
+    </aside>
+
+    <main class="content-area">
+      <header class="chapter-header">
+        <div class="chapter-eyebrow">Chương 06 • Tuần 3–4 &amp; Tổ chức Dự án</div>
+        <h1>`Option`, `Result`, Toán tử `?` &amp; Hệ thống Module</h1>
+        <p class="chapter-lead">
+          Bất kỳ ai từng vận hành Python backend đều từng gặp cảnh nửa đêm hệ thống báo <code>AttributeError: 'NoneType' object has no attribute...</code>. Rust xóa sổ hoàn toàn nhóm lỗi này ngay từ lúc bạn gõ code.
+        </p>
+      </header>
+
+      <section class="syntax-summary">
+        <div class="summary-bar">
+          <div>Bảng Tra nhanh Combinators cho `Option` &amp; `Result`</div>
+          <span>Viết xử lý lỗi ngắn gọn không cần lồng nhiều `match`</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th class="col-py">Python</th>
+                <th class="col-rs">Rust</th>
+                <th>Khi nào dùng?</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code class="py-pill">val if val is not None else 8080</code></td>
+                <td><code class="rs-pill">opt.unwrap_or(8080)</code></td>
+                <td>Lấy giá trị mặc định tĩnh khi hộp là <code>None</code> hoặc <code>Err</code>.</td>
+              </tr>
+              <tr>
+                <td><code class="py-pill">val or compute_fallback()</code></td>
+                <td><code class="rs-pill">opt.unwrap_or_else(|| compute_fallback())</code></td>
+                <td>Chỉ chạy hàm tính giá trị dự phòng khi thực sự bị <code>None</code> / <code>Err</code>.</td>
+              </tr>
+              <tr>
+                <td><code class="py-pill">val.strip() if val else None</code></td>
+                <td><code class="rs-pill">opt.map(|v| v.trim())</code></td>
+                <td>Biến đổi giá trị bên trong hộp nếu có, giữ nguyên <code>None</code> nếu rỗng.</td>
+              </tr>
+              <tr>
+                <td><code class="py-pill">if val is None: raise MyErr()</code></td>
+                <td><code class="rs-pill">let v = opt.ok_or_else(|| MyErr)?;</code></td>
+                <td>Đổi từ <code>Option&lt;T&gt;</code> sang <code>Result&lt;T, E&gt;</code> rồi lan truyền lỗi luôn bằng <code>?</code>.</td>
+              </tr>
+              <tr>
+                <td><code class="py-pill">with open("a.txt") as f: ...</code></td>
+                <td><code class="rs-pill">let s = std::fs::read_to_string("a.txt")?;</code></td>
+                <td>Cơ chế RAII tự động đóng file/socket ngay khi biến ra khỏi khối <code>{ }</code>!</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Lesson 1 -->
+      <article class="lesson-block" id="option-handling">
+        <div class="lesson-top">
+          <div>
+            <h2>6.1 Tạm biệt `NoneType` Crash với `Option&lt;T&gt;`</h2>
+            <p class="lesson-explain">
+              Trong Rust, một biến kiểu <code>String</code> <strong>chắc chắn 100% chứa chuỗi hợp lệ</strong> (không bao giờ là null). Nếu một trường dữ liệu có thể vắng mặt, bạn phải bọc nó trong <code>Option&lt;String&gt;</code> — ép buộc mọi nơi đọc biến đó phải tính đến kịch bản <code>None</code>.
+            </p>
+          </div>
+        </div>
+        <div class="code-compare">
+          <div class="code-col py">
+            <div class="code-header"><span>PYTHON</span></div>
+            <pre><code>def parse_limit(query_param: str | None) -> int:
+    # Nếu quên kiểm tra `is None`, gọi `.strip()` sẽ nổ AttributeError!
+    if query_param is None:
+        return 50
+    cleaned = query_param.strip()
+    return int(cleaned) if cleaned.isdigit() else 50</code></pre>
+          </div>
+          <div class="code-col rs">
+            <div class="code-header"><span>RUST</span></div>
+            <pre><code>fn parse_limit(query_param: Option<&str>) -> usize {
+    // Chuỗi xử lý mượt mà: có chuỗi -> trim -> parse -> nếu rỗng hoặc lỗi thì lấy 50!
+    query_param
+        .map(str::trim)
+        .and_then(|s| s.parse::<usize>().ok())
+        .unwrap_or(50)
+}</code></pre>
+          </div>
+        </div>
+        <div class="lesson-notes">
+          <div class="note-card">
+            <span class="note-title">Sự khác biệt giữa `.map()` và `.and_then()`</span>
+            Dùng <code>.map(f)</code> khi hàm <code>f</code> trả về giá trị thường <code>U</code>; dùng <code>.and_then(f)</code> (flatMap) khi bản thân hàm <code>f</code> lại trả về một <code>Option&lt;U&gt;</code> khác để không bị lồng 2 lớp <code>Option&lt;Option&lt;U&gt;&gt;</code>!
+          </div>
+          <div class="note-card warn">
+            <span class="note-title">Cấm kỵ gọi `.unwrap()` trên input của người dùng</span>
+            <code>opt.unwrap()</code> tương đương "tôi thề biến này không phải None; nếu là None hãy cho sập thread luôn!". Chỉ dùng <code>.unwrap()</code> trong bài test.
+          </div>
+        </div>
+      </article>
+
+      <!-- Lesson 2 -->
+      <article class="lesson-block" id="result-question-mark">
+        <div class="lesson-top">
+          <div>
+            <h2>6.2 Thay `try / except` bằng `Result&lt;T, E&gt;` &amp; Toán tử `?`</h2>
+            <p class="lesson-explain">
+              Điểm yếu của <code>try / except</code> bên Python là nhìn chữ ký hàm <code>def load_user(id: int) -&gt; User</code> bạn không hề biết bên trong có ném lỗi mạng hay lỗi DB không. Trong Rust, hàm có thể lỗi sẽ trả về <code>Result&lt;User, Error&gt;</code>, và dấu chấm hỏi <code>?</code> giúp đẩy lỗi lên hàm cha chỉ bằng <strong>1 ký tự duy nhất</strong>!
+            </p>
+          </div>
+        </div>
+        <div class="code-compare">
+          <div class="code-col py">
+            <div class="code-header"><span>PYTHON</span></div>
+            <pre><code>def read_first_number(path: str) -> int:
+    # Có thể ném OSError hoặc ValueError ngầm định:
+    with open(path, "r", encoding="utf-8") as f:
+        first_line = f.readline().strip()
+    return int(first_line)</code></pre>
+          </div>
+          <div class="code-col rs">
+            <div class="code-header"><span>RUST</span></div>
+            <pre><code>use std::error::Error;
+use std::fs;
+
+fn read_first_number(path: &str) -> Result<i64, Box<dyn Error>> {
+    // Dấu `?` kiểm tra:
+    // - Nếu là `Ok(content)` -> mở hộp gán vào biến `content`
+    // - Nếu là `Err(e)` -> tự động ép kiểu lỗi và `return Err(...)` ngay lập tức!
+    let content = fs::read_to_string(path)?;
+    let first_line = content.lines().next().ok_or("File hoàn toàn trống")?;
+    let num: i64 = first_line.trim().parse()?;
+    Ok(num)
+}</code></pre>
+          </div>
+        </div>
+        <div class="lesson-notes">
+          <div class="note-card">
+            <span class="note-title">Dấu `?` cũng dùng được cho cả `Option`!</span>
+            Trong một hàm có kiểu trả về là <code>Option&lt;T&gt;</code>, viết <code>let x = maybe_val?;</code> sẽ tự động <code>return None;</code> ngay nếu <code>maybe_val</code> là <code>None</code> (như bạn đã thấy trong file <code>day01_python_to_rust</code>).
+          </div>
+          <div class="note-card warn">
+            <span class="note-title">Vì sao dòng cuối là `Ok(num)`?</span>
+            Vì kiểu trả về của hàm là chiếc hộp <code>Result&lt;i64, ...&gt;</code>, nên khi mọi bước thành công bạn cần đóng gói kết quả vào nhánh thành công <code>Ok(num)</code>.
+          </div>
+        </div>
+      </article>
+
+      <!-- Lesson 3 -->
+      <article class="lesson-block" id="anyhow-thiserror">
+        <div class="lesson-top">
+          <div>
+            <h2>6.3 Chuẩn Công nghiệp: `anyhow` (cho App/API) &amp; `thiserror` (cho Library)</h2>
+            <p class="lesson-explain">
+              Trong dự án thực tế, cộng đồng Rust thống nhất một quy chuẩn cực kỳ gọn: dùng crate <code>anyhow</code> khi viết ứng dụng/CLI/pipeline để gắn ngữ cảnh lỗi dễ đọc, và dùng <code>thiserror</code> khi cần phân loại mã lỗi cụ thể (ví dụ trả HTTP 404 vs 422 vs 500 trên API).
+            </p>
+          </div>
+        </div>
+        <div class="code-compare">
+          <div class="code-col py">
+            <div class="code-header"><span>PYTHON</span></div>
+            <pre><code>class ApiError(Exception):
+    pass
+
+class NotFoundError(ApiError):
+    def __init__(self, resource: str):
+        super().__init__(f"Không tìm thấy: {resource}")
+
+class InvalidCsvError(ApiError):
+    def __init__(self, row: int):
+        super().__init__(f"Dữ liệu lỗi ở dòng {row}")</code></pre>
+          </div>
+          <div class="code-col rs">
+            <div class="code-header"><span>RUST</span></div>
+            <pre><code>use thiserror::Error;
+
+// 1. Định nghĩa bộ mã lỗi rõ ràng cho tầng Domain / API:
+#[derive(Debug, Error)]
+pub enum ApiError {
+    #[error("Không tìm thấy tài nguyên: {0}")]
+    NotFound(String),
+
+    #[error("Dữ liệu CSV lỗi ở dòng {row}")]
+    InvalidCsv { row: usize },
+
+    #[error("Lỗi I/O hệ thống")]
+    Io(#[from] std::io::Error), // Tự động đổi io::Error -> ApiError khi dùng `?`!
+}</code></pre>
+          </div>
+        </div>
+        <div class="lesson-notes">
+          <div class="note-card">
+            <span class="note-title">Sức mạnh của `#[from]` trong `thiserror`</span>
+            Nhờ dòng <code>#[from] std::io::Error</code>, mỗi khi bạn gọi hàm đọc file kèm dấu <code>?</code>, Rust tự động gói lỗi I/O vào <code>ApiError::Io</code> mà bạn không cần viết tay hàm chuyển đổi!
+          </div>
+          <div class="note-card warn">
+            <span class="note-title">Còn với Script / ETL Pipeline nhanh?</span>
+            Chỉ cần khai báo <code>use anyhow::{Context, Result};</code>, mọi hàm viết <code>fn run() -&gt; Result&lt;()&gt;</code> và gắn <code>.context("Đọc file parquet thất bại")?</code> — ngắn gọn không kém Python!
+          </div>
+        </div>
+      </article>
+
+      <!-- Lesson 4 -->
+      <article class="lesson-block" id="modules-cargo">
+        <div class="lesson-top">
+          <div>
+            <h2>6.4 Tổ chức Dự án Nhiều File: `import` (Python) vs `mod`, `pub` &amp; `use`</h2>
+            <p class="lesson-explain">
+              Bên Python, chỉ cần tạo file <code>parser.py</code> là nơi khác <code>import parser</code> được ngay. Bên Rust, file <code>main.rs</code> hoặc <code>lib.rs</code> đóng vai trò "sơ đồ cây thư mục" — bạn khai báo <code>mod parser;</code> một lần để đăng ký file <code>src/parser.rs</code> vào cây dự án, rồi dùng <code>use</code> để đưa hàm vào phạm vi gọi.
+            </p>
+          </div>
+        </div>
+        <div class="code-compare">
+          <div class="code-col py">
+            <div class="code-header"><span>PYTHON</span></div>
+            <pre><code># File: app/parser.py
+def clean_row(line: str) -> str:
+    return line.strip()
+
+# File: app/main.py
+from app.parser import clean_row
+
+print(clean_row("  hello  "))</code></pre>
+          </div>
+          <div class="code-col rs">
+            <div class="code-header"><span>RUST</span></div>
+            <pre><code>// File: src/parser.rs
+// Nhớ gắn `pub` để cho phép module bên ngoài gọi!
+pub fn clean_row(line: &str) -> &str {
+    line.trim()
+}
+
+// File: src/main.rs
+mod parser; // Đăng ký file `src/parser.rs` vào dự án
+use crate::parser::clean_row; // Tương đương `from app.parser import clean_row`
+
+fn main() {
+    println!("{}", clean_row("  hello  "));
+}</code></pre>
+          </div>
+        </div>
+        <div class="lesson-notes">
+          <div class="note-card">
+            <span class="note-title">Cài thêm thư viện bên ngoài (như `pip install` / `uv add`)</span>
+            Trong Terminal, bạn chỉ cần gõ <code>cargo add serde --features derive</code> hoặc <code>cargo add tokio --features full</code> — Cargo tự động cập nhật <code>Cargo.toml</code> và tải bản tương thích chuẩn nhất.
+          </div>
+          <div class="note-card warn">
+            <span class="note-title">Phân biệt `crate::`, `super::` và tên thư viện ngoài</span>
+            • <code>use crate::db::Pool;</code> → đi từ gốc dự án hiện tại của bạn.<br/>
+            • <code>use super::helper;</code> → đi lùi ra module cha 1 cấp.<br/>
+            • <code>use serde::Serialize;</code> → lấy từ thư viện ngoài trong <code>Cargo.toml</code>.
+          </div>
+        </div>
+      </article>
+
+      <nav class="pager" id="chapterPager"></nav>
+    </main>
+  </div>
+
+  <script src="rosetta.js"></script>
+</body>
+</html>
